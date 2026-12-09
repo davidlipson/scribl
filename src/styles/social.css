@@ -113,3 +113,6 @@
 .onboard-search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--ink); }
 .onboard-search input::placeholder { color: var(--muted); }
 .onboard-list-title { color: var(--muted); font-size: 0.8125rem; min-height: 1.3em; margin-bottom: -6px; }
+/* First run: small follow buttons, level with each person's name rather than the middle of the row. */
+.onboard-people li { align-items: flex-start; }
+.people.onboard-people .follow-btn { flex: none; min-width: 92px; margin-top: -3px; padding: 5px 14px; font-size: 0.875rem; }
