@@ -216,11 +216,10 @@ export function People({ username, kind, version = 0 }) {
         {showRequests && tab('requests', `Requests${requests ? ` ${requests.length}` : ''}`)}
       </div>
       {list && !list.length && <p className="empty">{shown === 'followers' ? 'No followers yet.' : shown === 'following' ? 'Not following anyone yet.' : 'No one is waiting for an answer.'}</p>}
-      <ul className="people">
+      <ul className="people people-page">
         {list?.map((p) => (
           <li key={p.id}>
             <a className="byline" href={`#u-${p.username}`}>
-              <Avatar user={p} size={44} />
               <span>
                 <strong>{p.displayName}{p.isPrivate && <LockIcon />}</strong>
                 <small>@{p.username}</small>

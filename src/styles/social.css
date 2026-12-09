@@ -15,12 +15,6 @@
 .people-actions { flex: none; display: flex; align-items: center; gap: 8px; }
 /* wide enough for "Ask to follow", so a column of these lines up */
 .people .follow-btn { min-width: 136px; }
-@media (max-width: 520px) {
-  .people li { align-items: flex-start; }
-  .people-actions { flex-direction: column; align-items: stretch; }
-  .people .follow-btn, .people-actions .btn { min-width: 124px; padding: 7px 14px; font-size: 0.9375rem; }
-  .people-actions .delete-btn { align-self: center; }
-}
 
 /* ---- profile editor: private switch, time zone line, deleting the account */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding: 12px 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); border-radius: 14px; }
@@ -119,3 +113,9 @@
 .people .follow-btn, .people .people-actions .btn { flex: none; min-width: 92px; margin-top: -3px; padding: 5px 14px; font-size: 0.875rem; }
 .people .people-actions { align-items: flex-start; }
 .people .people-actions .delete-btn { min-width: 0; margin-top: -3px; padding: 5px 10px; align-self: flex-start; }
+/* Followers, following and requests on a phone: the buttons sit in a row under the description. */
+@media (max-width: 560px) {
+  .people-page li { flex-direction: column; align-items: stretch; gap: 12px; }
+  .people-page .people-actions { flex-direction: row; justify-content: flex-start; align-items: center; }
+  .people-page .follow-btn, .people-page .people-actions .btn, .people-page .people-actions .delete-btn { margin-top: 0; align-self: center; }
+}
