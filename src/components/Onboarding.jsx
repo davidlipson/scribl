@@ -10,24 +10,18 @@ const CHOICES = [
 ]
 
 // First run, shown in place of the app until it is finished: confirm your name
-// and handle, choose who can read you, follow a few people.
+// and handle, choose who can read you, search for people to follow.
 export function Onboarding({ user, onDone }) {
   const [step, setStep] = useState(0)
   const [displayName, setDisplayName] = useState(user.displayName)
   const [username, setUsername] = useState(user.username)
   const [isPrivate, setIsPrivate] = useState(false)
-  const [people, setPeople] = useState(null) // suggestions: the most-followed people you do not follow yet
   const [search, setSearch] = useState('')
   const [found, setFound] = useState(null) // search results, or null when not searching
   const [states, setStates] = useState({}) // follow states changed here, so both lists agree
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
-  useEffect(() => {
-    let live = true
-    api.suggestedPeople().then((list) => live && setPeople(list)).catch(() => live && setPeople([]))
-    return () => { live = false }
-  }, [])
 
   // Search by name or handle, a moment after typing stops.
   useEffect(() => {
@@ -40,7 +34,7 @@ export function Onboarding({ user, onDone }) {
     return () => { live = false; clearTimeout(t) }
   }, [search])
 
-  const shown = found ?? people
+  const shown = found
   const last = step === STEPS.length - 1
   const ready = displayName.trim() && username.length >= 2
 
@@ -102,7 +96,7 @@ export function Onboarding({ user, onDone }) {
 
         {step === 2 && (
           <>
-            <p className="auth-lede">You only see posts from people you follow. Search for someone you know, or start with a few suggestions.</p>
+            <p className="auth-lede">You only see posts from people you follow. Search for someone you know by name or handle.</p>
             <div className="onboard-search">
               <label className="sr-only" htmlFor="onboard-search">Search by name or handle</label>
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.500" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M16 16l4.500 4.500" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
@@ -110,8 +104,7 @@ export function Onboarding({ user, onDone }) {
               <input id="onboard-search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
                 placeholder="Search by name or handle" autoComplete="off" />
             </div>
-            <p className="onboard-list-title">{found ? (found.length ? 'People matching your search' : `No one matches “${search.trim()}”.`) : (people?.length ? 'Suggested, most followed first' : '')}</p>
-            {!found && people && !people.length && <p className="muted">No one to suggest yet.</p>}
+            {found && !found.length && <p className="onboard-list-title">No one matches “{search.trim()}”.</p>}
             <ul className="people onboard-people">
               {shown?.map((p) => {
                 const person = { ...p, followState: states[p.id] ?? p.followState }

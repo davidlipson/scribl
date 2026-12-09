@@ -328,10 +328,6 @@ export function createMockApi() {
       if (!q) return wait([])
       return wait(users.filter((u) => u.displayName.toLowerCase().includes(q) || u.username.includes(q)).slice(0, 6).map(profile))
     },
-    suggestedPeople() {
-      return wait(users.filter((u) => u.id !== meId && !follows.has(`${meId}>${u.id}`)).map(profile)
-        .sort((a, b) => b.followerCount - a.followerCount).slice(0, 6))
-    },
     getProfile: (username) => wait(profile(byName[username])),
     listPeople(username, kind) {
       const u = byName[username]

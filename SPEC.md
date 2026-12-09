@@ -129,7 +129,6 @@ Methods (new or changed; everything else stays as it is):
     setTimezone(tz)                 -> void. Sets my time zone. The app calls it on load with the browser's zone.
     completeOnboarding({ displayName, username, isPrivate }) -> my profile, onboarded: true   (same validation as updateProfile)
     updateProfile({ displayName, username, bio, isPrivate }) -> my profile       // isPrivate optional
-    suggestedPeople()               -> [profile] up to 6, not me, not followed/requested, most followers first
     setFollow(userId, on)           -> the new followState: 'none' | 'requested' | 'following'
     listRequests()                  -> [profile] people waiting for me to approve them, newest first
     answerRequest(userId, accept)   -> void   (accept: true approves, false declines)
@@ -192,7 +191,6 @@ First run: when `user.onboarded` is false the app shows the first-run flow INSTE
 with a small progress indicator and Back/Continue:
 1. "Welcome to up2" - confirm name and handle (same rules and errors as the profile editor).
 2. "Who can read you?" - two large selectable cards, Public / Private, one sentence each. Public is preselected.
-3. "Find your people" - `suggestedPeople()` as rows with follow buttons, and a note that they can search later.
    "Finish" calls `completeOnboarding` and lands on the feed. Skipping follows is allowed.
 
 Account deletion: at the bottom of the profile editor, a quiet "Delete account" that expands into a short warning

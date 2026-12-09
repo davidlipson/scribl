@@ -207,9 +207,6 @@ export function createSupabaseApi(url, key) {
       const rows = check(await stats().or(`display_name.ilike.%${q}%,username.ilike.%${q}%`).order('display_name').limit(6))
       return rows.map((r) => toProfile(r, meId))
     },
-    async suggestedPeople() {
-      return (check(await sb.rpc('suggested_people')) || []).map((r) => toProfile(r, meId))
-    },
     async getProfile(username) {
       return toProfile(check(await stats().eq('username', username).maybeSingle()), meId)
     },
