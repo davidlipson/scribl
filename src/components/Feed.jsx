@@ -34,11 +34,9 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
   const [people, setPeople] = useState([]) // people matching what is being typed
   const [open, setOpen] = useState(false)
   const [calendar, setCalendar] = useState(false)
-  const [past, setPast] = useState(false) // scrolled past the in-page row
   const [followed, setFollowed] = useState(0) // bump to reload the feed after following someone
   const wrapRef = useRef(null)
   const inputRef = useRef(null)
-  const sentinel = useRef(null)
 
   // Posts are only filtered when you press Enter; emptying the box clears the
   // filter straight away. The people list, though, follows what you type
@@ -70,23 +68,12 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
   }, [calendar])
 
-  // The sentinel is a zero-height marker under the in-page row: when it slides
-  // under the top bar, the row has been scrolled past.
-  useEffect(() => {
-    if (!sentinel.current) return
-    const io = new IntersectionObserver(
-      ([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < TOPBAR_HEIGHT + 20),
-      { rootMargin: `-${TOPBAR_HEIGHT + 1}px 0px 0px 0px` },
-    )
-    io.observe(sentinel.current)
-    return () => io.disconnect()
-  }, [])
-
   const toggle = () => { setOpen((o) => !o); setCalendar(false) }
   const pick = (p) => { setPerson(p); setText(''); setQuery(''); setPeople([]) }
   const dayLabel = day ? (onProfile ? formatMonth(day) : formatDay(day, today, 'long')) : null
   const slot = document.getElementById('topbar-slot')
-  const inTopbar = !!slot && (!onProfile || past)
+  // The search control always lives in the top bar, on the home feed and on profiles.
+  const inTopbar = !!slot
   const pending = !!text.trim() && text.trim() !== query // typed but not searched yet
   const showPeople = open && !calendar && !dismissed && people.length > 0 && text.trim().length >= 2
 
@@ -168,8 +155,7 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
 
   return (
     <div className="browse">
-      {inTopbar ? <>{onProfile && <div className="filter-ghost" />}{createPortal(bar, slot)}</> : bar}
-      {onProfile && <div ref={sentinel} />}
+      {inTopbar ? createPortal(bar, slot) : bar}
       <PostGrid key={`${scope}|${username}|${day}|${query}|${person?.id}`} scope={scope} username={username} author={person?.username}
         day={onProfile ? null : day} month={onProfile ? day : null} query={query} today={today} version={version + followed}
         emptyHint={emptyHint} emptyDayHint={emptyDayHint} onPostDeleted={onPostDeleted} />
@@ -257,8 +243,8 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
         {open && (
           <PostModal
             // One modal for the whole time a post is open: swiping (on a phone) swaps the post inside it.
-            key="open-post" post={open} today={today} focusComment={toComment} mine={scope !== 'user' && open.author.isMe}
-            prevPost={posts[openIndex - 1]} nextPost={posts[openIndex + 1]} sayYou={scope !== 'user'}
+            key="open-post" post={open} today={today} focusComment={toComment} mine={open.author.isMe}
+            prevPost={posts[openIndex - 1]} nextPost={posts[openIndex + 1]}
             onStep={(dir) => {
               const next = posts[openIndex + dir]
               if (!next) return
@@ -325,7 +311,8 @@ function trackShine(e) {
   el.style.setProperty('--tilt', `${(Math.min(1, Math.hypot(nx, ny)) * MAX_TILT).toFixed(2)}deg`)
 }
 
-// `mine` marks your own post in the main feed: darker card, signed "You".
+// Your own posts are always signed "You". `mine` also marks them out in the
+// main feed with a darker card (not on a profile, where every card is yours).
 function PostCard({ post, today, mine, onOpen, onComment, onHeart }) {
   // The slot gives each card its own 3D vanishing point, so the tilt looks
   // the same wherever the card sits on the page.
@@ -337,13 +324,13 @@ function PostCard({ post, today, mine, onOpen, onComment, onHeart }) {
         onPointerMove={trackShine}
         transition={{ type: 'spring', stiffness: 320, damping: 32 }}
       >
-        <button className="card-open" onClick={onOpen} aria-label={`Open ${mine ? 'your' : `${post.author.displayName}'s`} post from ${formatDay(post.day, today, 'long')}`} />
+        <button className="card-open" onClick={onOpen} aria-label={`Open ${post.author.isMe ? 'your' : `${post.author.displayName}'s`} post from ${formatDay(post.day, today, 'long')}`} />
         <p className="card-excerpt">{excerpt(post)}</p>
         <footer className="card-foot">
           <a className="byline" href={`#u-${post.author.username}`}>
             <Avatar user={post.author} size={30} />
             <span>
-              <strong>{mine ? 'You' : post.author.displayName}</strong>
+              <strong>{post.author.isMe ? 'You' : post.author.displayName}</strong>
               <small>{formatDay(post.day, today)}</small>
             </span>
           </a>

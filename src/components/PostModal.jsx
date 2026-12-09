@@ -69,7 +69,7 @@ function Leaving({ ghost, onDone, children }) {
     </motion.div>
   )
 }
-export function PostModal({ post, today, focusComment, mine, standalone, prevPost, nextPost, sayYou, onStep, onClose, onHeart, onCommented, onDeleted, onFollowChange }) {
+export function PostModal({ post, today, focusComment, mine, standalone, prevPost, nextPost, onStep, onClose, onHeart, onCommented, onDeleted, onFollowChange }) {
   const [comments, setComments] = useState(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -154,7 +154,7 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
               </a>
               <span>
                 <a href={`#u-${p.author.username}`} onClick={onClose}>
-                  <strong>{(p === post ? mine : sayYou && p.author.isMe) ? 'You' : p.author.displayName} <i className="handle">@{p.author.username}</i></strong>
+                  <strong>{p.author.isMe ? 'You' : p.author.displayName} <i className="handle">@{p.author.username}</i></strong>
                 </a>
                 <small>{formatDay(p.day, today, 'long')}{p.postedFrom ? `, ${p.postedFrom}` : ''}</small>
               </span>
