@@ -16,7 +16,10 @@ export function Onboarding({ user, onDone }) {
   const [displayName, setDisplayName] = useState(user.displayName)
   const [username, setUsername] = useState(user.username)
   const [isPrivate, setIsPrivate] = useState(false)
-  const [people, setPeople] = useState(null)
+  const [people, setPeople] = useState(null) // suggestions: the most-followed people you do not follow yet
+  const [search, setSearch] = useState('')
+  const [found, setFound] = useState(null) // search results, or null when not searching
+  const [states, setStates] = useState({}) // follow states changed here, so both lists agree
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -26,6 +29,18 @@ export function Onboarding({ user, onDone }) {
     return () => { live = false }
   }, [])
 
+  // Search by name or handle, a moment after typing stops.
+  useEffect(() => {
+    const q = search.trim()
+    if (q.length < 2) { setFound(null); return }
+    let live = true
+    const t = setTimeout(() => {
+      api.searchPeople(q).then((list) => live && setFound(list.filter((x) => !x.isMe))).catch(() => live && setFound([]))
+    }, 250)
+    return () => { live = false; clearTimeout(t) }
+  }, [search])
+
+  const shown = found ?? people
   const last = step === STEPS.length - 1
   const ready = displayName.trim() && username.length >= 2
 
@@ -87,22 +102,33 @@ export function Onboarding({ user, onDone }) {
 
         {step === 2 && (
           <>
-            <p className="auth-lede">You only see posts from people you follow. You can also search for people later from the top of your feed.</p>
-            {people && !people.length && <p className="muted">No one to suggest yet.</p>}
+            <p className="auth-lede">You only see posts from people you follow. Search for someone you know, or start with a few suggestions.</p>
+            <div className="onboard-search">
+              <label className="sr-only" htmlFor="onboard-search">Search by name or handle</label>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.500" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M16 16l4.500 4.500" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              {/* Enter here must not submit the form, which would finish the flow. */}
+              <input id="onboard-search" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                placeholder="Search by name or handle" autoComplete="off" />
+            </div>
+            <p className="onboard-list-title">{found ? (found.length ? 'People matching your search' : `No one matches “${search.trim()}”.`) : (people?.length ? 'Suggested, most followed first' : '')}</p>
+            {!found && people && !people.length && <p className="muted">No one to suggest yet.</p>}
             <ul className="people onboard-people">
-              {people?.map((p) => (
-                <li key={p.id}>
-                  <span className="byline">
-                    <Avatar user={p} size={40} />
-                    <span>
-                      <strong>{p.displayName}{p.isPrivate && <LockIcon />}</strong>
-                      <small>@{p.username}</small>
-                      {p.bio && <small className="people-bio">{p.bio}</small>}
+              {shown?.map((p) => {
+                const person = { ...p, followState: states[p.id] ?? p.followState }
+                return (
+                  <li key={p.id}>
+                    <span className="byline">
+                      <Avatar user={p} size={40} />
+                      <span>
+                        <strong>{p.displayName}{p.isPrivate && <LockIcon />}</strong>
+                        <small>@{p.username}</small>
+                        {p.bio && <small className="people-bio">{p.bio}</small>}
+                      </span>
                     </span>
-                  </span>
-                  <FollowButton person={p} />
-                </li>
-              ))}
+                    <FollowButton key={person.followState} person={person} onChange={(state) => setStates((s) => ({ ...s, [p.id]: state }))} />
+                  </li>
+                )
+              })}
             </ul>
           </>
         )}

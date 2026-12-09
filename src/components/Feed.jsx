@@ -288,7 +288,7 @@ function Masonry({ items, render }) {
 
 // Tell the card where the pointer is: the glare follows it, and the card
 // leans a few degrees toward it (mouse only, and not with reduced motion).
-const MAX_TILT = 2.25
+const MAX_TILT = 3.25
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
 function trackShine(e) {
   const el = e.currentTarget

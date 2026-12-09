@@ -32,6 +32,19 @@ The Google and Apple buttons load their logo from `public/sso/google.svg` and
 `apple.svg`. Check both against each provider's brand rules for sign-in buttons
 before launch. A button without its file shows a neutral key icon.
 
+## Accounts, people and sharing
+
+- **Public or private**: only followers can read your posts either way. A public account is followed at once; a private one gets a request to approve. Requests, approvals and removing a follower are on your own followers pages.
+- **First run**: new accounts confirm a name and handle, choose public or private, and find people (search or suggestions) before reaching the feed.
+- **Notifications**: follows, follow requests, approvals, hearts and comments, written by database triggers.
+- **Time zones**: your day follows the time zone your device is in. Each post keeps the zone it was written in and shows its short name (for example EST). No city or location is stored.
+- **Streaks**: days in a row with a post, shown on profiles you can read and after you post.
+- **Sharing**: copy a link to a post or profile; make a story image of your own post. Links only open for people allowed to read the post.
+- **Deleting**: you can delete a post, a comment or your whole account. Posts cannot be edited.
+- **Privacy and Terms** (`#privacy`, `#terms`) are drafts in `src/components/Legal.jsx`. Have them reviewed before launch.
+
+`SPEC.md` is the working spec these features were built to.
+
 ## Colour modes
 
 Default, Dark and Vibrant, picked from the button beside the avatar. The choice is

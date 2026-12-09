@@ -110,3 +110,10 @@
 .legal section li { margin-top: 4px; }
 .legal a { text-underline-offset: 3px; }
 .legal-foot { display: flex; gap: 22px; margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9375rem; }
+
+/* first run, step 3: search for people you know */
+.onboard-search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--muted); }
+.onboard-search:focus-within { box-shadow: 0 0 0 1px var(--muted); color: var(--ink); }
+.onboard-search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--ink); }
+.onboard-search input::placeholder { color: var(--muted); }
+.onboard-list-title { color: var(--muted); font-size: 0.8125rem; min-height: 1.3em; margin-bottom: -6px; }
