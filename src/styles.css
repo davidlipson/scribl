@@ -6,6 +6,7 @@
   --ui: 'Hanken Grotesk', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
 
   --page: #ffffff;
+  --modal-head: rgba(255, 255, 255, 0.82);
   --pools:
     radial-gradient(520px circle at 12% 62%, rgba(206, 211, 224, 0.5), transparent 70%),
     radial-gradient(620px circle at 62% 96%, rgba(216, 219, 230, 0.45), transparent 70%),
@@ -68,6 +69,7 @@
 
 :root[data-mode='dark'] {
   --page: #0e0f12;
+  --modal-head: rgba(32, 34, 40, 0.84);
   --pools:
     radial-gradient(560px circle at 12% 58%, rgba(120, 128, 160, 0.2), transparent 70%),
     radial-gradient(640px circle at 64% 98%, rgba(96, 102, 130, 0.2), transparent 70%),
@@ -120,6 +122,7 @@
 
 :root[data-mode='vibrant'] {
   --page: #fff5fa;
+  --modal-head: rgba(255, 250, 253, 0.82);
   --pools:
     radial-gradient(600px circle at 8% 18%, rgba(255, 77, 141, 0.5), transparent 70%),
     radial-gradient(660px circle at 92% 10%, rgba(255, 158, 56, 0.48), transparent 70%),
@@ -437,26 +440,30 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 @keyframes dot { 50% { opacity: 1; transform: translateY(-3px); } }
 
 /* ---- an opened post */
-.modal-layer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px 16px; }
+/* The open post: two cards stacked in the middle of the screen. The post
+   scrolls; the heart and comment box sit in a second card pinned underneath. */
+.modal-layer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 20px 16px; }
 .modal-backdrop { position: absolute; inset: 0; background: var(--backdrop); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.modal { position: relative; width: min(680px, 100%); max-height: 100%; border-radius: 24px; overflow: hidden; display: flex; outline: none; }
-/* Phone: two cards stacked. The post scrolls; the heart and comment box sit in
-   a second card pinned underneath. */
-.modal-layer.is-phone { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 10px; padding: 12px 10px; }
-/* the sideways-swipe wrapper: invisible to layout except on a phone */
-.modal-swipe { display: contents; }
-.is-phone .modal-swipe { position: relative; display: flex; flex: 0 1 auto; min-height: 0; touch-action: pan-y; }
-.is-phone .modal { width: 100%; max-height: none; flex: 1 1 auto; min-height: 0; }
-.modal-bar { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 24px; }
+.modal { position: relative; width: 100%; flex: 1 1 auto; min-height: 0; border-radius: 24px; overflow: hidden; display: flex; outline: none; }
+/* The deck holds the open post (`.modal-swipe`, which on a phone you drag
+   sideways) and, mid-swipe, the post on its way out (`.modal-ghost`). */
+.modal-deck { position: relative; display: flex; flex: 0 1 auto; min-height: 0; width: min(680px, 100%); }
+.modal-swipe { position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.is-phone .modal-swipe { touch-action: pan-y; will-change: transform; }
+.modal-ghost { position: absolute; left: 0; right: 0; top: 50%; display: flex; pointer-events: none; z-index: 1; will-change: transform; }
+.modal-layer.is-phone { gap: 10px; padding: 12px 10px; }
+.modal-bar { position: relative; flex: none; width: min(680px, 100%); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 24px; }
 .modal-bar .heart-btn { flex: none; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 8px 14px; margin: 0; }
 .modal-bar .heart-btn.is-on { box-shadow: 0 0 0 1px var(--heart); }
 .modal-bar .comment-form { flex: 1; min-width: 0; margin-top: 0; }
 /* While you are writing a comment, the box takes the whole bar and the heart tucks away. */
 .modal-bar .heart-btn { max-width: 140px; transition: max-width 0.22s ease, padding 0.22s ease, margin 0.22s ease, opacity 0.15s ease; }
-.modal-bar:has(.comment-form:focus-within) .heart-btn { max-width: 0; padding-inline: 0; margin-right: -10px; opacity: 0; overflow: hidden; box-shadow: none; pointer-events: none; }
+.is-phone .modal-bar:has(.comment-form:focus-within) .heart-btn { max-width: 0; padding-inline: 0; margin-right: -10px; opacity: 0; overflow: hidden; box-shadow: none; pointer-events: none; }
 .modal-bar .comment-form .btn { padding: 8px 14px; }
-.modal-scroll { overflow-y: auto; padding: clamp(24px, 5vw, 48px); display: grid; gap: 22px; width: 100%; align-content: start; }
-.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.modal-scroll { --pad: clamp(24px, 5vw, 48px); overflow-y: auto; padding: var(--pad); display: grid; gap: 22px; width: 100%; align-content: start; }
+/* The header stays put while the post scrolls underneath it. It stretches to
+   the card's edges and frosts whatever passes behind. */
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; position: sticky; top: calc(var(--pad) * -1); z-index: 3; margin: calc(var(--pad) * -1) calc(var(--pad) * -1) -8px; padding: var(--pad) var(--pad) 14px; background: var(--modal-head); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 /* the close button sits on the same line as the author's name */
 .modal-close { flex: none; margin: -5px -8px 0 0; }
 .post-body { font-size: 1.0625rem; line-height: 1.75; display: grid; gap: 1.1em; max-width: 62ch; color: color-mix(in srgb, var(--ink) 86%, transparent); }
