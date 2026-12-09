@@ -81,7 +81,8 @@ async function downloadPicture(post) {
 }
 
 // On an opened post: a share icon. Pointing at it (or tapping it on a touch
-// screen, or tabbing to it) unfolds one pill beside it holding Copy link and,
+// screen, or tabbing to it) widens that same button into a pill, the icon
+// staying at its left end, holding Copy link and,
 // for your own posts and posts by public accounts, Download (a picture of the
 // post). Nothing opens underneath.
 export function PostShare({ post }) {
@@ -98,6 +99,42 @@ export function PostShare({ post }) {
     try { await downloadPicture(post); setPicture('idle') } catch { setPicture('failed') }
   }
 
+  // Touch, in one movement: press the icon, slide along to an option, let go.
+  // The option under your finger lights up (`hot`) and lifting on it uses it.
+  const [hot, setHot] = useState(null) // 'copy' | 'picture' | null
+  const act = useRef({})
+  const touched = useRef(0)
+  const fresh = () => Date.now() - touched.current > 700
+  act.current = { copy, picture: download }
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    let pressed = false
+    const under = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-share]')?.dataset.share || null
+    const down = (e) => {
+      if (e.pointerType === 'mouse') return
+      e.stopPropagation() // not the start of a swipe to the next post
+      pressed = true
+      setOpen(true)
+    }
+    const move = (e) => { if (pressed) setHot(under(e)) }
+    const up = (e) => {
+      if (!pressed) return
+      pressed = false
+      const which = under(e)
+      setHot(null)
+      // Lifting a finger on an option uses it, whether you slid there or tapped it.
+      // The click a tap also sends is then ignored (see `fresh`).
+      if (which) { touched.current = Date.now(); act.current[which]?.() }
+    }
+    const cancel = () => { pressed = false; setHot(null) }
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', cancel)
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', cancel) }
+  }, [])
+
   // Touch has no hover: a tap opens it, and a tap anywhere else closes it.
   useEffect(() => {
     if (!open) return
@@ -108,24 +145,24 @@ export function PostShare({ post }) {
 
   return (
     <>
-      <span className="share" ref={wrap}
+      <span className={`share${open ? ' is-open' : ''}`} ref={wrap}
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') { byMouse.current = true; setOpen(true) } }}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') { byMouse.current = false; setOpen(false) } }}
         onFocus={() => setOpen(true)}
         onBlur={(e) => { if (!byMouse.current && !e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
-        <button className={`share-btn${open ? ' is-on' : ''}`} aria-label="Share this post" aria-expanded={open}
+        <button className="share-btn" aria-label="Share this post" aria-expanded={open}
           onClick={() => { if (!byMouse.current) setOpen(true) }}>
           <ShareIcon />
         </button>
-        {open && (
-          <span className="share-options" role="group" aria-label="Share this post">
-            <button className="share-option" onClick={copy}>
+        {(
+          <span className="share-options" role="group" aria-label="Share this post" inert={open ? undefined : ''}>
+            <button className={`share-option${hot === 'copy' ? ' is-hot' : ''}`} data-share="copy" onClick={() => fresh() && copy()}>
               {copyState === 'copied' ? <TickIcon /> : <LinkIcon />}
               <span role="status">{copyState === 'copied' ? 'Link copied' : 'Copy link'}</span>
             </button>
             {/* Your own posts, and posts by public accounts. A private account's writing never becomes a shareable image. */}
             {(post.author.isMe || !post.author.isPrivate) && (
-              <button className="share-option" onClick={download} disabled={picture === 'working'}>
+              <button className={`share-option${hot === 'picture' ? ' is-hot' : ''}`} data-share="picture" onClick={() => fresh() && download()} disabled={picture === 'working'}>
                 <DownloadIcon />
                 <span role="status">{picture === 'working' ? 'Preparing' : picture === 'failed' ? 'Try again' : 'Download'}</span>
               </button>
