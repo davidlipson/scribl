@@ -452,6 +452,9 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .is-phone .modal-swipe { touch-action: pan-y; will-change: transform; }
 .modal-ghost { position: absolute; left: 0; right: 0; top: 50%; display: flex; pointer-events: none; z-index: 1; will-change: transform; }
 .modal-layer.is-phone { gap: 10px; padding: 12px 10px; }
+/* a neighbouring post waiting at the side: its own height, never taller than the space for a post */
+.modal-neighbour { max-height: calc(100dvh - 112px); }
+.modal-neighbour .modal { flex: 1 1 auto; }
 .modal-bar { position: relative; flex: none; width: min(680px, 100%); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 24px; }
 .modal-bar .heart-btn { flex: none; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 8px 14px; margin: 0; }
 .modal-bar .heart-btn.is-on { box-shadow: 0 0 0 1px var(--heart); }

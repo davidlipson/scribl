@@ -258,7 +258,7 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
           <PostModal
             // One modal for the whole time a post is open: swiping (on a phone) swaps the post inside it.
             key="open-post" post={open} today={today} focusComment={toComment} mine={scope !== 'user' && open.author.isMe}
-            hasPrev={openIndex > 0} hasNext={openIndex < posts.length - 1}
+            prevPost={posts[openIndex - 1]} nextPost={posts[openIndex + 1]} sayYou={scope !== 'user'}
             onStep={(dir) => {
               const next = posts[openIndex + dir]
               if (!next) return
