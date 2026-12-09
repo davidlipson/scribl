@@ -20,7 +20,7 @@ import { PostShare } from './Share.jsx'
 const offstage = () => window.innerWidth * 1.1
 // How far apart neighbouring posts sit: the next one waits this far to the side
 // and follows your thumb, so it comes into view as soon as you start to drag.
-const spacing = () => window.innerWidth * 0.9
+const spacing = () => window.innerWidth
 function useSwing(x) {
   const far = (v) => Math.min(1, Math.abs(v) / offstage())
   return {
@@ -32,6 +32,9 @@ function useSwing(x) {
     transformOrigin: '50% 220%',
   }
 }
+
+// The spring a swiped post settles with.
+const LAND = { type: 'spring', stiffness: 230, damping: 30 }
 
 // The post before or after the open one (`side` -1 or 1). It rides alongside
 // the open post as you drag, so you see it arriving before you let go.
@@ -55,7 +58,8 @@ function Leaving({ ghost, onDone, children }) {
   const scroller = useRef(null)
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = ghost.scrollTop }, [])
   useEffect(() => {
-    const run = animate(x, -ghost.dir * offstage(), { duration: 0.42, ease: [0.3, 0, 0.7, 0.6] })
+    // same spring, same starting speed as the post coming in, so the pair move as one
+    const run = animate(x, ghost.fromX - ghost.dir * spacing(), { ...LAND, velocity: ghost.velocity })
     run.then(() => onDone(ghost.key))
     return () => run.stop()
   }, [])
@@ -81,19 +85,20 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
   const tied = !standalone && !swiped
   const canSwipe = phone && !!onStep
 
-  const step = (dir) => {
+  const step = (dir, velocity = 0) => {
     x.stop()
     if (dir > 0 ? !nextPost : !prevPost) { animate(x, 0, { type: 'spring', stiffness: 400, damping: 30 }); return }
     const scroller = panel.current?.querySelector('.modal-scroll')
     // The post you let go of keeps going from exactly where it was...
-    setGhost({ key: post.id, post, comments, dir, fromX: x.get(), height: panel.current?.offsetHeight || 0, scrollTop: scroller?.scrollTop || 0 })
+    setGhost({ key: post.id, post, comments, dir, velocity, fromX: x.get(), height: panel.current?.offsetHeight || 0, scrollTop: scroller?.scrollTop || 0 })
     setSwiped(true)
     onStep(dir)
     scroller?.scrollTo(0, 0)
     // ...while the next one swings in from the other side at the same time.
     // It carries on from where it was riding alongside, so nothing jumps.
     x.set(x.get() + dir * spacing())
-    animate(x, 0, { type: 'spring', stiffness: 210, damping: 27 })
+    // Keep the speed your thumb had, so it does not stall and start again.
+    animate(x, 0, { ...LAND, velocity })
   }
 
   useEffect(() => {
@@ -194,7 +199,7 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
         drag={canSwipe ? 'x' : false} dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={1}
         onDragEnd={(e, info) => {
           const far = Math.abs(info.offset.x) > 80 || Math.abs(info.velocity.x) > 450
-          if (far) step(info.offset.x < 0 ? 1 : -1)
+          if (far) step(info.offset.x < 0 ? 1 : -1, info.velocity.x)
         }}>
       <motion.article
         {...(tied ? { layoutId: `post-${post.id}` } : { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.96 } })}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, QUESTION } from '../data/index.js'
 import { countWords, longDate, MAX_WORDS, MIN_WORDS, store } from '../lib/util.js'
 
@@ -41,14 +41,8 @@ export function Composer({ today, onPublished }) {
     return () => clearTimeout(t)
   }, [body])
 
-  // The box grows with the text, up to the max-height set in CSS, then scrolls.
+  // The writing area fills the window (see .dock in the styles) and scrolls inside itself.
   const box = useRef(null)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight + 2}px`
-  }, [body, today])
 
   if (!today) return <div className="composer" aria-busy="true" />
   if (today.hasPosted) return <p className="posted-note">{today.streak >= 2 ? `You posted today. That is ${today.streak} days in a row.` : 'You posted today. See you tomorrow.'}</p>
@@ -105,9 +99,9 @@ const DoneIcon = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.500 12.500l4.500 4.500 8.500-9.500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
 )
 
-// A pencil button pinned to the bottom-right corner. It slides the writing
-// box up from the bottom as a floating panel that stays put while the feed
-// scrolls behind it. The box stays mounted when closed, so a draft survives.
+// A pencil button pinned to the bottom-right corner. It opens a full-screen
+// window for writing, which rises over the feed. The box stays mounted when
+// closed, so a draft survives.
 export function ComposeDock({ today, onPublished }) {
   const [open, setOpen] = useState(false)
   const panel = useRef(null)
@@ -116,10 +110,11 @@ export function ComposeDock({ today, onPublished }) {
   useEffect(() => {
     if (panel.current) panel.current.inert = !open
     if (!open) return
+    document.documentElement.classList.add('writing-open')
     const escape = (e) => e.key === 'Escape' && setOpen(false)
     document.addEventListener('keydown', escape)
     const t = setTimeout(() => (panel.current?.querySelector('textarea') || panel.current?.querySelector('.dock-close'))?.focus(), 60)
-    return () => { document.removeEventListener('keydown', escape); clearTimeout(t) }
+    return () => { document.documentElement.classList.remove('writing-open'); document.removeEventListener('keydown', escape); clearTimeout(t) }
   }, [open])
 
   return (
@@ -128,7 +123,8 @@ export function ComposeDock({ today, onPublished }) {
         aria-expanded={open} aria-label={posted ? 'You posted today' : "Write today's post"}>
         {posted ? <DoneIcon /> : <PencilIcon />}
       </button>
-      <section className={`dock panel${open ? ' is-open' : ''}`} ref={panel} aria-label="Write today's post">
+      <section className={`dock${open ? ' is-open' : ''}`} ref={panel} role="dialog" aria-modal="true" aria-label="Write today's post">
+        <div className="dock-page">
         <header className="dock-head">
           <div>
             <p className="question-date">{today ? longDate(today.day) : '\u00a0'}</p>
@@ -137,6 +133,7 @@ export function ComposeDock({ today, onPublished }) {
           <button className="icon-btn dock-close" onClick={() => setOpen(false)} aria-label="Close">✕</button>
         </header>
         <Composer today={today} onPublished={() => { setOpen(false); onPublished() }} />
+        </div>
       </section>
     </>
   )
