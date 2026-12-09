@@ -19,18 +19,23 @@ With no `.env.local` the app runs in **demo mode** on in-memory sample data
 2. Run `supabase/migrations/0001_init.sql` (SQL editor, or `supabase db push`).
 3. For test data, run `supabase/seed.sql`. It creates 7 fake users
    (`noor@up2.test` ...) and 21 posts. Do not run it in production. The fake users
-   have no Google or Apple login, so you cannot sign in as them: sign in as yourself
+   have no password, so you cannot sign in as them: create your own account
    and follow them to see their posts.
 4. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key.
-5. Sign-in is Google and Apple only. In Authentication > Providers turn on both, each
-   with its own OAuth client ID and secret, and turn the Email provider off. Add your
-   site URL (and `http://localhost:5173`) under Authentication > URL Configuration.
+5. Sign-in is email and password only. In Authentication > Providers keep Email on
+   (with "Confirm email" on) and every other provider off. Add your site URL (and
+   `http://localhost:5173`) under Authentication > URL Configuration: the links in
+   confirmation and password reset emails come back to it.
+6. Before real people sign up, connect an email-sending service under
+   Authentication > Emails > SMTP Settings. Supabase's built-in sender is for
+   testing only: a couple of emails an hour, and only to your own project team.
 
-## Sign-in button logos
+## Sign-in flows
 
-The Google and Apple buttons load their logo from `public/sso/google.svg` and
-`apple.svg`. Check both against each provider's brand rules for sign-in buttons
-before launch. A button without its file shows a neutral key icon.
+Sign in, create an account, confirm your email (with "send it again"), forgot
+password, choose a new password from the emailed link, and change password from
+the profile editor. All of it is in `src/components/Auth.jsx`. In demo mode no
+email is sent: the reset screen has an "Open the reset link" stand-in.
 
 ## Accounts, people and sharing
 

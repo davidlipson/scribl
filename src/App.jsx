@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './data/index.js'
 import { usePhone, useRoute } from './lib/util.js'
-import { Auth } from './components/Auth.jsx'
+import { Auth, NewPassword } from './components/Auth.jsx'
 import { AccountMenu } from './components/AccountMenu.jsx'
 import { ModeSwitch, useColorMode } from './components/ModeSwitch.jsx'
 import { Browse, LinkedPost } from './components/Feed.jsx'
@@ -23,6 +23,9 @@ export default function App() {
     api.getUser().then(setUser).catch(() => setUser(null))
     return api.onAuthChange(setUser)
   }, [])
+  // Arrived from the link in a password reset email: ask for the new password first.
+  const [recovering, setRecovering] = useState(false)
+  useEffect(() => api.onPasswordRecovery(() => setRecovering(true)), [])
 
   const userId = user?.id
   // "Today" follows the time zone the person is in, so tell the server the
@@ -58,6 +61,7 @@ export default function App() {
   const postDeleted = () => { setToast('Post deleted'); api.today().then(setToday).catch(() => {}) }
 
   if (user === undefined) return <div className="boot" aria-busy="true" />
+  if (recovering && user) return <NewPassword onDone={() => setRecovering(false)} />
   if (!user) return <Auth />
   if (!user.onboarded) return <Onboarding key={user.id} user={user} onDone={setUser} />
 

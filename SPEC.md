@@ -148,10 +148,10 @@ post days use the person's time zone; streak as defined above; deleting an accou
 hearts, comments, notifications.
 
 Demo mode specifics (mock.js):
-- "Continue with Google" (`signIn('google')`) signs in as Noor, an existing, onboarded, PRIVATE account with one pending
-  request (from Omar) and a handful of notifications, some unread.
-- "Continue with Apple" (`signIn('apple')`) signs in as a brand-new account that has NOT been onboarded
-  (displayName 'New Writer', username 'newwriter', follows nobody), so the first-run flow can be seen.
+- Sign-in is email and password. `DEMO_LOGIN` (noor@up2.example) signs in as Noor, an existing, onboarded, PRIVATE
+  account with one pending request (from Omar) and a handful of notifications, some unread.
+- Creating an account (`signUp`) with any other email makes a brand-new account that has NOT been onboarded
+  (follows nobody), so the first-run flow can be seen. No confirmation email in the demo.
 - Jude is private and Noor does not follow him: asking to follow him gives 'requested'. Omar is public and Noor does
   not follow him: following him is instant.
 - Seed sample notifications for Noor from the seed data (hearts and comments on her posts by others, followers,

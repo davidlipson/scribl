@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../data/index.js'
 import { Avatar, ConfirmButton, FollowButton, LockIcon } from './ui.jsx'
+import { ChangePassword } from './Auth.jsx'
 import { Browse } from './Feed.jsx'
 import { ProfileShare } from './Share.jsx'
 
@@ -126,6 +127,7 @@ function ProfileForm({ profile, onCancel, onSaved }) {
         <button className="btn btn-primary" disabled={busy || !displayName.trim() || username.length < 2}>{busy ? 'Saving' : 'Save'}</button>
         <button type="button" className="btn btn-quiet" onClick={onCancel}>Cancel</button>
       </div>
+      <ChangePassword />
       <DeleteAccount username={profile.username} />
     </form>
   )

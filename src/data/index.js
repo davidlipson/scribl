@@ -17,6 +17,14 @@
 //   notification: { id, kind ('follow' | 'follow_request' | 'request_accepted' | 'heart' | 'comment'),
 //                   createdAt, read, actor (a profile), postId or null, postExcerpt or null }
 //   today():      { day, hasPosted, timezone, streak }   day is in my time zone
+//
+// Signing in is by email and password:
+//   signIn({ email, password })          throws 'Wrong email or password.', or an error with code 'unconfirmed'
+//   signUp({ email, password })          -> { needsConfirmation }  true when a confirmation email was sent instead of signing in
+//   resendConfirmation(email)
+//   requestPasswordReset(email)          sends the reset email (never says whether the address has an account)
+//   onPasswordRecovery(cb)               cb() when someone arrives from the link in that email; returns an unsubscribe
+//   updatePassword(password)             for the signed-in person (including just after the reset link)
 import { createMockApi } from './mock.js'
 import { createSupabaseApi } from './supabase.js'
 
@@ -26,3 +34,5 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const isDemo = !(url && key)
 export const api = isDemo ? createMockApi() : createSupabaseApi(url, key)
 export { QUESTION } from './seed.js'
+// What the sign-in form is filled with in demo mode (Noor's made-up account).
+export { DEMO_LOGIN } from './mock.js'

@@ -31,6 +31,15 @@ const check = ({ data, error, count }) => {
   return count == null ? data : { data, count }
 }
 
+// Sign-in errors, in plain words.
+const authError = (error) => {
+  if (error.code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message)) return new Error('Too many emails sent just now. Wait a few minutes and try again.')
+  if (error.code === 'weak_password') return new Error('Choose a stronger password: at least 8 characters.')
+  if (error.code === 'same_password') return new Error('That is already your password. Choose a different one.')
+  if (error.code === 'validation_failed' || /invalid.*email|email.*invalid/i.test(error.message)) return new Error('That does not look like an email address.')
+  return new Error(error.message)
+}
+
 export function createSupabaseApi(url, key) {
   const sb = createClient(url, key)
   let meId = null
@@ -91,16 +100,50 @@ export function createSupabaseApi(url, key) {
   }
 
   return {
-    providers: ['google', 'apple'],
-
     async getUser() { return loadMe((await sb.auth.getSession()).data.session) },
     onAuthChange(cb) {
       // Defer: calling Supabase from inside this callback can deadlock.
       const { data } = sb.auth.onAuthStateChange((_event, session) => setTimeout(() => loadMe(session).then(cb).catch(() => cb(null)), 0))
       return () => data.subscription.unsubscribe()
     },
-    async signIn(provider) {
-      check(await sb.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } }))
+    async signIn({ email, password }) {
+      const { error } = await sb.auth.signInWithPassword({ email, password })
+      if (!error) return
+      if (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message)) {
+        throw Object.assign(new Error('Confirm your email first. Open the link we sent when you signed up.'), { code: 'unconfirmed' })
+      }
+      if (error.code === 'invalid_credentials' || /invalid login/i.test(error.message)) throw new Error('Wrong email or password.')
+      throw authError(error)
+    },
+    // With "Confirm email" on (the default) there is no session until the link
+    // in the email is opened, so this reports needsConfirmation.
+    async signUp({ email, password }) {
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
+      if (error) {
+        if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) throw new Error('That email already has an account. Sign in instead.')
+        throw authError(error)
+      }
+      // Supabase answers an already-used address with a user that has no identities.
+      if (data.user && data.user.identities && data.user.identities.length === 0) throw new Error('That email already has an account. Sign in instead.')
+      return { needsConfirmation: !data.session }
+    },
+    async resendConfirmation(email) {
+      const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: window.location.origin } })
+      if (error) throw authError(error)
+    },
+    async requestPasswordReset(email) {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+      if (error) throw authError(error)
+    },
+    // Fires when someone lands here from the link in a reset email. They are
+    // signed in by that link; the app then asks for the new password.
+    onPasswordRecovery(cb) {
+      const { data } = sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') setTimeout(cb, 0) })
+      return () => data.subscription.unsubscribe()
+    },
+    async updatePassword(password) {
+      const { error } = await sb.auth.updateUser({ password })
+      if (error) throw authError(error)
     },
     async signOut() { await sb.auth.signOut() },
     // Everything of mine goes with the account. The session is only dropped on

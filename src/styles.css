@@ -552,13 +552,26 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .auth-card { width: min(440px, 100%); display: grid; gap: 18px; }
 .auth-card h1 { font-size: clamp(2rem, 6vw, 2.75rem); font-weight: 500; letter-spacing: -0.035em; line-height: 1.05; }
 .auth-lede { color: var(--muted); font-size: 1.0625rem; }
-.auth-buttons { display: grid; gap: 10px; margin-top: 6px; }
-.btn-provider { background: var(--quiet); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); padding: 13px 18px; box-shadow: var(--shadow-1), inset 0 0 0 1px var(--quiet-edge); font-weight: 500; }
-.btn-provider { position: relative; gap: 12px; }
-.sso-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; color: var(--muted); }
-/* The Apple mark is a single black shape; flip it to white on dark buttons. */
-:root[data-mode='dark'] .sso-icon img[src$='apple.svg'] { filter: invert(1); }
-.btn-provider:hover:not(:disabled) { background: var(--quiet-hover); box-shadow: var(--shadow-2), inset 0 0 0 1px var(--quiet-hover-edge); }
+.auth-form { display: grid; gap: 6px; margin-top: 6px; }
+.auth-form label, .change-password label { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; color: var(--muted); font-size: 0.875rem; }
+.auth-form label small, .change-password label small { font-size: 0.8125rem; }
+.auth-form input, .change-password input { width: 100%; min-width: 0; background: var(--surface); border: 0; box-shadow: 0 0 0 1px var(--line); border-radius: 14px; padding: 12px 14px; outline: none; }
+.auth-form input:focus, .change-password input:focus { box-shadow: 0 0 0 1px var(--muted); }
+/* the Show / Hide toggle sits inside the box's right edge */
+.password-field { position: relative; display: block; }
+.password-field input { padding-right: 64px; }
+.password-field .link { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding: 6px 8px; font-size: 0.8125rem; color: var(--muted); text-decoration: none; }
+.password-field .link:hover { color: var(--ink); }
+.auth-form .btn { margin-top: 16px; padding: 13px 18px; justify-content: center; }
+.auth-form .form-error { margin-top: 8px; }
+.auth-switch { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 0.9375rem; color: var(--muted); }
+.auth-switch .link { color: var(--ink); text-underline-offset: 3px; }
+.auth-switch .link:disabled { opacity: 0.5; }
+.auth-note { color: var(--muted); font-size: 0.9375rem; }
+.auth-lede strong { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+/* in the profile editor */
+.change-password-open { display: flex; align-items: center; gap: 12px; margin: 22px 0 0 -12px; color: var(--muted); font-size: 0.875rem; }
+.change-password-open + .delete-account-open { margin-top: 2px; }
 .auth-demo { font-size: 0.875rem; color: var(--muted); }
 
 

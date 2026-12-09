@@ -18,6 +18,8 @@ const zoneName = (tz, createdAt) => {
 }
 const HOUR = 3600000
 
+export const DEMO_LOGIN = { email: 'noor@up2.example', password: 'writing-daily' }
+
 export function createMockApi() {
   const users = seed.users.map((u) => ({ ...u, avatarUrl: null, colorMode: u.colorMode || 'default', onboarded: true }))
   const byName = Object.fromEntries(users.map((u) => [u.username, u]))
@@ -53,7 +55,9 @@ export function createMockApi() {
   const notifications = []
 
   const drafts = {}
-  const fresh = {} // sign-in provider -> id of the new account made for it
+  // email -> { id, password }. Noor is the one seeded person you can sign in as.
+  const logins = new Map([[DEMO_LOGIN.email, { id: noorId, password: DEMO_LOGIN.password }]])
+  const recoveryListeners = new Set()
   let nextId = 1000 // ids for things made in this session (deleting must not free up an id)
   let meId = noorId
   let wroteHere = false
@@ -169,16 +173,17 @@ export function createMockApi() {
 
   // ---- accounts
 
-  const newAccount = (provider) => {
-    if (byId[fresh[provider]]) return byId[fresh[provider]]
-    let username = 'newwriter'
-    for (let n = 2; byName[username]; n++) username = `newwriter${n}`
-    const u = { id: `u${++nextId}`, username, displayName: 'New Writer', bio: '', avatarUrl: null, colorMode: 'default',
+  const newAccount = (email) => {
+    let username = (email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16)) || 'writer'
+    if (username.length < 2) username = 'writer'
+    const base = username
+    for (let n = 1; byName[username]; n++) username = `${base}${n}`
+    const u = { id: `u${++nextId}`, username, displayName: username, bio: '', avatarUrl: null, colorMode: 'default',
       timezone: browserZone(), isPrivate: false, onboarded: false }
     users.push(u); byName[username] = u; byId[u.id] = u
-    fresh[provider] = u.id
     return u
   }
+  const validEmail = (email) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
   const saveProfile = ({ displayName, username, bio, isPrivate }, extra) => {
     const me = byId[meId]
     if (!/^[a-z0-9]{2,20}$/.test(username)) throw new Error('Handles are 2 to 20 lowercase letters or numbers.')
@@ -200,14 +205,42 @@ export function createMockApi() {
   }
 
   return {
-    providers: ['google', 'apple'],
-
     getUser: () => wait(meId ? profile(byId[meId]) : null),
     onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb) },
-    // Google is Noor, who has been here a while. Apple is someone brand new.
-    async signIn(provider) {
-      meId = (provider !== 'apple' && byId[noorId] ? byId[noorId] : newAccount(provider)).id
+    async signIn({ email, password }) {
+      await wait()
+      const login = logins.get(email.toLowerCase())
+      if (!login || login.password !== password || !byId[login.id]) throw new Error('Wrong email or password.')
+      meId = login.id
       announce(profile(byId[meId]))
+    },
+    async signUp({ email, password }) {
+      await wait()
+      const key = email.toLowerCase()
+      if (!validEmail(key)) throw new Error('That does not look like an email address.')
+      if (password.length < 8) throw new Error('Use at least 8 characters for your password.')
+      if (logins.has(key) && byId[logins.get(key).id]) throw new Error('That email already has an account. Sign in instead.')
+      const u = newAccount(key)
+      logins.set(key, { id: u.id, password })
+      meId = u.id
+      announce(profile(u))
+      return { needsConfirmation: false } // the demo has no email to confirm
+    },
+    async resendConfirmation() { await wait() },
+    async requestPasswordReset(email) { await wait(); if (!validEmail(email.toLowerCase())) throw new Error('That does not look like an email address.') },
+    onPasswordRecovery(cb) { recoveryListeners.add(cb); return () => recoveryListeners.delete(cb) },
+    // Demo only: stands in for clicking the link in the reset email.
+    async demoOpenResetLink(email) {
+      const login = logins.get(email.toLowerCase())
+      if (!login || !byId[login.id]) throw new Error('No account uses that email.')
+      meId = login.id
+      announce(profile(byId[meId]))
+      recoveryListeners.forEach((cb) => cb())
+    },
+    async updatePassword(password) {
+      await wait()
+      if (password.length < 8) throw new Error('Use at least 8 characters.')
+      for (const login of logins.values()) if (login.id === meId) login.password = password
     },
     async signOut() { meId = null; announce(null) },
     async deleteAccount() {
