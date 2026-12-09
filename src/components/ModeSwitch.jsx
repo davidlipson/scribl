@@ -22,15 +22,31 @@ export function savedMode() {
   return MODES.some((m) => m.key === saved) ? saved : 'default'
 }
 
-export function ModeSwitch({ user }) {
+// The current mode and a way to change it. Called once, in App, so the
+// top-bar button and the avatar menu (which takes over on phones) agree.
+export function useColorMode(user) {
   const [mode, setMode] = useState(() => user?.colorMode || savedMode())
-  const [open, setOpen] = useState(false)
-  const wrap = useRef(null)
-
   // The account's setting wins over whatever this browser remembered.
   useEffect(() => { if (user?.colorMode) setMode(user.colorMode) }, [user?.id, user?.colorMode])
   useEffect(() => { applyMode(mode); store.set(KEY, mode === 'default' ? null : mode) }, [mode])
-  const choose = (next) => { setMode(next); setOpen(false); api.setColorMode(next).catch(() => {}) }
+  const choose = (next) => { setMode(next); api.setColorMode(next).catch(() => {}) }
+  return [mode, choose]
+}
+
+// The three choices as menu rows, used by both menus.
+export function ModeItems({ mode, onChoose }) {
+  return MODES.map((m) => (
+    <button key={m.key} className="mode-item" role="menuitemradio" aria-checked={mode === m.key} onClick={() => onChoose(m.key)}>
+      <span className={`swatch swatch-${m.key}`} aria-hidden="true" />
+      {m.label}
+      <span className="tick" aria-hidden="true">{mode === m.key ? '✓' : ''}</span>
+    </button>
+  ))
+}
+
+export function ModeSwitch({ mode, onChoose }) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef(null)
   useEffect(() => {
     if (!open) return
     const outside = (e) => !wrap.current?.contains(e.target) && setOpen(false)
@@ -50,13 +66,7 @@ export function ModeSwitch({ user }) {
       </button>
       {open && (
         <div className="mode-pop panel" role="menu" aria-label="Colour mode">
-          {MODES.map((m) => (
-            <button key={m.key} className="mode-item" role="menuitemradio" aria-checked={mode === m.key} onClick={() => choose(m.key)}>
-              <span className={`swatch swatch-${m.key}`} aria-hidden="true" />
-              {m.label}
-              <span className="tick" aria-hidden="true">{mode === m.key ? '✓' : ''}</span>
-            </button>
-          ))}
+          <ModeItems mode={mode} onChoose={(next) => { onChoose(next); setOpen(false) }} />
         </div>
       )}
     </div>

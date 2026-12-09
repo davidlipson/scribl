@@ -43,11 +43,10 @@ export function excerpt(post) {
 }
 
 // ---- routing on plain #names: #home, #u-maya, #u-maya-followers (or -following,
-// -requests), #post-maya-<id>, #privacy, #terms
+// -requests), #post-maya-<id>
 
 export function parseRoute(hash) {
   const h = (hash || '').replace(/^#/, '')
-  if (h === 'privacy' || h === 'terms') return { name: 'legal', page: h }
   // A link to one post: #post-<author handle>-<post id>
   const post = h.match(/^post-([a-z0-9]+)-([A-Za-z0-9-]+)$/)
   if (post) return { name: 'post', username: post[1], postId: post[2] }
@@ -68,4 +67,17 @@ export function useRoute() {
 export const store = {
   get(key) { try { return localStorage.getItem(key) } catch { return null } },
   set(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value) } catch { /* storage unavailable */ } },
+}
+
+// True on phone-width screens, and kept up to date if the window is resized.
+export function usePhone() {
+  const query = '(max-width: 560px)'
+  const [phone, setPhone] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches)
+  useEffect(() => {
+    const mq = matchMedia(query)
+    const on = () => setPhone(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return phone
 }

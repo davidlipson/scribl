@@ -41,7 +41,7 @@ before launch. A button without its file shows a neutral key icon.
 - **Streaks**: days in a row with a post, shown on profiles you can read and after you post.
 - **Sharing**: copy a link to a post or profile; make a story image of your own post. Links only open for people allowed to read the post.
 - **Deleting**: you can delete a post, a comment or your whole account. Posts cannot be edited.
-- **Privacy and Terms** (`#privacy`, `#terms`) are drafts in `src/components/Legal.jsx`. Have them reviewed before launch.
+- **Privacy and Terms** pages are not included yet. Add them before launch.
 
 `SPEC.md` is the working spec these features were built to.
 

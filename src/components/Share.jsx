@@ -10,7 +10,6 @@ const icon = (d, size = 18) => (
 )
 const ShareIcon = ({ size }) => icon('M12 15V4 M8 7.500l4-4 4 4 M5.500 12v6a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-6', size)
 const LinkIcon = () => icon('M10.500 13.500a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1 M13.500 10.500a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1', 16)
-const ImageIcon = () => icon('M8 3.500h8a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3z M5.500 16l3.500-3.500 3 3 2-2 4.500 4.500', 16)
 const TickIcon = () => icon('M5.500 12.500l4.500 4.500 8.500-9.500', 16)
 
 // Copying can be refused (older browsers, sandboxed frames). Try the
@@ -54,92 +53,71 @@ function LinkField({ url }) {
   )
 }
 
-// On an opened post: a Share button and, under the row it sits in, a small
-// panel with the link and (for your own posts) a picture for a story.
+const DownloadIcon = () => icon('M12 4.500v10 M7.500 10.500l4.500 4.500 4.500-4.500 M5 19.500h14', 16)
+
+const toBlob = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+
+// Make the picture of a post (sized for a story) and hand it over at once:
+// the phone's share sheet where it takes files (that is how you save to
+// Photos or post to a story), otherwise a normal download.
+async function downloadPicture(post) {
+  const canvas = await drawStory(post)
+  const name = `up2-${post.author.username}-${post.day}.png`
+  const blob = await toBlob(canvas)
+  const file = blob && typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null
+  const touch = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+  if (touch && file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return } catch (e) {
+      if (e?.name === 'AbortError') return // they closed the sheet
+    }
+  }
+  const a = document.createElement('a')
+  a.href = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png')
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  if (blob) setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+
+// On an opened post: a Share button that unfolds to its right into Copy link
+// and, for your own posts and posts by public accounts, Download (a picture
+// of the post). Nothing opens underneath.
 export function PostShare({ post }) {
   const [open, setOpen] = useState(false)
-  const [story, setStory] = useState(false)
+  const [picture, setPicture] = useState('idle') // 'idle' | 'working' | 'failed'
   const url = postLink(post)
   const [copyState, copy] = useCopy(url)
+
+  const download = async () => {
+    if (picture === 'working') return
+    setPicture('working')
+    try { await downloadPicture(post); setPicture('idle') } catch { setPicture('failed') }
+  }
+
   return (
     <>
       <button className={`share-btn${open ? ' is-on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <ShareIcon /> Share
       </button>
       {open && (
-        <div className="share-panel" role="group" aria-label="Share this post">
-          <div className="share-options">
-            <button className="btn btn-quiet share-option" onClick={copy}>
-              {copyState === 'copied' ? <TickIcon /> : <LinkIcon />}
-              <span role="status">{copyState === 'copied' ? 'Link copied' : 'Copy link'}</span>
+        <span className="share-options" role="group" aria-label="Share this post">
+          <button className="btn btn-quiet share-option" onClick={copy}>
+            {copyState === 'copied' ? <TickIcon /> : <LinkIcon />}
+            <span role="status">{copyState === 'copied' ? 'Link copied' : 'Copy link'}</span>
+          </button>
+          {/* Your own posts, and posts by public accounts. A private account's writing never becomes a shareable image. */}
+          {(post.author.isMe || !post.author.isPrivate) && (
+            <button className="btn btn-quiet share-option" onClick={download} disabled={picture === 'working'}>
+              <DownloadIcon />
+              <span role="status">{picture === 'working' ? 'Preparing' : picture === 'failed' ? 'Could not make the image. Try again' : 'Download'}</span>
             </button>
-            {post.author.isMe && (
-              <button className="btn btn-quiet share-option" onClick={() => setStory((s) => !s)} aria-expanded={story}>
-                <ImageIcon /> Story image
-              </button>
-            )}
-          </div>
-          {copyState === 'manual' && <LinkField url={url} />}
-          {story && <StoryImage post={post} />}
-        </div>
+          )}
+        </span>
       )}
+      {/* Only when copying was refused: the link, to copy by hand. */}
+      {open && copyState === 'manual' && <div className="share-fallback"><LinkField url={url} /></div>}
     </>
-  )
-}
-
-const toBlob = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
-
-// The story picture: drawn once, shown as a preview you can save or share.
-function StoryImage({ post }) {
-  const [image, setImage] = useState(null) // { src, file } once drawn
-  const [failed, setFailed] = useState(false)
-  const [note, setNote] = useState(null)
-  const name = `up2-${post.author.username}-${post.day}.png`
-
-  useEffect(() => {
-    let live = true
-    drawStory(post).then(async (canvas) => {
-      const src = canvas.toDataURL('image/png')
-      const blob = await toBlob(canvas)
-      if (live) setImage({ src, file: blob && typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null })
-    }).catch(() => live && setFailed(true))
-    return () => { live = false }
-  }, [post.id])
-
-  if (failed) return <p className="share-note" role="alert">Could not make the image. Close this and try again.</p>
-  if (!image) return <div className="story-preview is-loading" aria-busy="true" />
-
-  const canShare = !!image.file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [image.file] })
-  // A refused download fails without telling the page, so say what to do if nothing arrives.
-  const save = () => {
-    try {
-      const a = document.createElement('a')
-      a.href = image.src
-      a.download = name
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setNote('If the image did not download, press and hold it to save it.')
-    } catch { setNote('Could not download here. Press and hold the image to save it.') }
-  }
-  const share = async () => {
-    try { await navigator.share({ files: [image.file] }); setNote(null) } catch (e) {
-      if (e?.name !== 'AbortError') setNote('Could not open sharing here. Save the image, then add it to your story.')
-    }
-  }
-
-  return (
-    <div className="story">
-      <img className="story-preview" src={image.src} width="1080" height="1920" alt={`Story image of your post from ${post.day}`} />
-      <div className="story-side">
-        <p className="share-note">Sized for an Instagram story, in your current colours.</p>
-        <div className="story-actions">
-          <button className="btn btn-primary" onClick={save}>Save image</button>
-          {canShare && <button className="btn btn-quiet" onClick={share}>Share</button>}
-        </div>
-        {note && <p className="share-note" role="status">{note}</p>}
-      </div>
-    </div>
   )
 }
 

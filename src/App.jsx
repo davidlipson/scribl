@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './data/index.js'
-import { useRoute } from './lib/util.js'
+import { usePhone, useRoute } from './lib/util.js'
 import { Auth } from './components/Auth.jsx'
 import { AccountMenu } from './components/AccountMenu.jsx'
-import { ModeSwitch } from './components/ModeSwitch.jsx'
+import { ModeSwitch, useColorMode } from './components/ModeSwitch.jsx'
 import { Browse, LinkedPost } from './components/Feed.jsx'
 import { ComposeDock } from './components/Composer.jsx'
 import { People, Profile } from './components/Profile.jsx'
 import { Notifications } from './components/Notifications.jsx'
 import { Onboarding } from './components/Onboarding.jsx'
-import { Legal } from './components/Legal.jsx'
 
 export default function App() {
   const route = useRoute()
   const [user, setUser] = useState(undefined) // undefined = still checking
+  const phone = usePhone()
+  const [mode, chooseMode] = useColorMode(user)
   const [today, setToday] = useState(null) // { day, hasPosted }
   const [version, setVersion] = useState(0) // bump to refetch lists
   const [toast, setToast] = useState(null)
@@ -57,7 +58,7 @@ export default function App() {
   const postDeleted = () => { setToast('Post deleted'); api.today().then(setToday).catch(() => {}) }
 
   if (user === undefined) return <div className="boot" aria-busy="true" />
-  if (!user) return route.name === 'legal' ? <Legal page={route.page} standalone /> : <Auth />
+  if (!user) return <Auth />
   if (!user.onboarded) return <Onboarding key={user.id} user={user} onDone={setUser} />
 
   return (
@@ -67,8 +68,9 @@ export default function App() {
         <div id="topbar-slot" className="topbar-slot" />
         <nav>
           <Notifications key={user.id} user={user} onChange={() => setVersion((v) => v + 1)} />
-          <ModeSwitch user={user} />
-          <AccountMenu user={user} />
+          {/* On a phone the colour modes move into the avatar menu to save room. */}
+          {!phone && <ModeSwitch mode={mode} onChoose={chooseMode} />}
+          <AccountMenu user={user} mode={phone ? mode : null} onChooseMode={chooseMode} />
         </nav>
       </header>
 
@@ -93,7 +95,6 @@ export default function App() {
             }} />
         )}
         {route.name === 'people' && <People username={route.username} kind={route.kind} version={version} />}
-        {route.name === 'legal' && <Legal page={route.page} />}
       </main>
 
       <ComposeDock today={today} onPublished={() => { setVersion((v) => v + 1); setToast('Published') }} />

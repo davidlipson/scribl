@@ -8,7 +8,8 @@ function useProfile(username, version) {
   const [state, setState] = useState({ loading: true, profile: null })
   useEffect(() => {
     let live = true
-    setState({ loading: true, profile: null })
+    // Refreshing the same person keeps what is on screen; only a different person starts blank.
+    setState((s) => ({ loading: true, profile: s.profile?.username === username ? s.profile : null }))
     api.getProfile(username).then((profile) => live && setState({ loading: false, profile })).catch(() => live && setState({ loading: false, profile: null }))
     return () => { live = false }
   }, [username, version])
@@ -21,13 +22,6 @@ function cannotRead(profile) {
   if (profile.followState === 'requested') return `Request sent. You will see ${first}'s posts once they approve.`
   if (profile.isPrivate) return `This account is private. Ask to follow ${first} to read their posts.`
   return `Follow ${first} to read their posts.`
-}
-
-// "Eastern Standard Time" for 'America/Toronto': the zone's name, never a place.
-function longZoneName(timeZone) {
-  try {
-    return new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'long' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || null
-  } catch { return null }
 }
 
 const NotFound = ({ username }) => (
@@ -99,7 +93,6 @@ function ProfileForm({ profile, onCancel, onSaved }) {
   const [username, setUsername] = useState(profile.username)
   const [bio, setBio] = useState(profile.bio)
   const [isPrivate, setIsPrivate] = useState(profile.isPrivate)
-  const zoneName = longZoneName(profile.timezone)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -128,7 +121,6 @@ function ProfileForm({ profile, onCancel, onSaved }) {
         <button type="button" className="switch" role="switch" aria-checked={isPrivate} aria-labelledby="profile-private" aria-describedby="profile-private-help"
           onClick={() => setIsPrivate((on) => !on)} />
       </div>
-      {zoneName && <p className="field-help">Your day runs on {zoneName}. It follows where you are.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="profile-actions">
         <button className="btn btn-primary" disabled={busy || !displayName.trim() || username.length < 2}>{busy ? 'Saving' : 'Save'}</button>

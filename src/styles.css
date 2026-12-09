@@ -244,6 +244,7 @@ button:disabled { cursor: default; }
 /* Swatches show each mode's own colours, whichever mode is active. */
 .swatch { width: 26px; height: 26px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(128, 128, 140, 0.35), 0 4px 8px -3px rgba(0, 0, 0, 0.3); }
 .mode-item { text-decoration: none; }
+.mode-pop hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
 .menu-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; color: var(--muted); }
 .swatch-default { background: linear-gradient(135deg, #ffffff 50%, #d9dbe2 50%); }
 .swatch-dark { background: linear-gradient(135deg, #3a3c44 50%, #0e0f12 50%); }
@@ -327,6 +328,13 @@ button:disabled { cursor: default; }
   .date-ghost { padding: 0 8px; gap: 0; }
   .date-ghost span { display: none; }
   .topbar:has(.search-wrap.is-open) .wordmark { display: none; }
+}
+/* On a phone the search box is too narrow to hang a calendar or a list of
+   people from, so both span the screen just under the top bar instead.
+   (The bar is frosted, which makes it the box that "fixed" is measured from.) */
+@media (max-width: 560px) {
+  .topbar .filter-pop, .topbar .people-pop { position: fixed; top: 70px; left: 12px; right: 12px; width: auto; min-width: 0; }
+  .topbar .filter-pop { max-width: 320px; margin-left: auto; }
 }
 @keyframes slot-in { from { opacity: 0; transform: translateY(10px); } }
 /* a person you are filtering by, shown as a token inside the search box */
@@ -432,6 +440,15 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .modal-layer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px 16px; }
 .modal-backdrop { position: absolute; inset: 0; background: var(--backdrop); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .modal { position: relative; width: min(680px, 100%); max-height: 100%; border-radius: 24px; overflow: hidden; display: flex; outline: none; }
+/* Phone: two cards stacked. The post scrolls; the heart and comment box sit in
+   a second card pinned underneath. */
+.modal-layer.is-phone { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 10px; padding: 12px 10px; }
+.is-phone .modal { width: 100%; max-height: none; flex: 0 1 auto; min-height: 0; }
+.modal-bar { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 24px; }
+.modal-bar .heart-btn { flex: none; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 8px 14px; margin: 0; }
+.modal-bar .heart-btn.is-on { box-shadow: 0 0 0 1px var(--heart); }
+.modal-bar .comment-form { flex: 1; min-width: 0; margin-top: 0; }
+.modal-bar .comment-form .btn { padding: 8px 14px; }
 .modal-scroll { overflow-y: auto; padding: clamp(24px, 5vw, 48px); display: grid; gap: 22px; width: 100%; align-content: start; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .post-body { font-size: 1.0625rem; line-height: 1.75; display: grid; gap: 1.1em; max-width: 62ch; color: color-mix(in srgb, var(--ink) 86%, transparent); }

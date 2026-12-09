@@ -164,7 +164,6 @@ Demo mode specifics (mock.js):
     #u-<handle>                   { name: 'profile', username }
     #u-<handle>-followers|following|requests   { name: 'people', username, kind }
     #post-<handle>-<postId>       { name: 'post', username, postId }
-    #privacy, #terms              { name: 'legal', page: 'privacy' | 'terms' }
 
 ## UI (two UI agents; see your own brief for which parts are yours)
 
@@ -200,16 +199,12 @@ Account deletion: at the bottom of the profile editor, a quiet "Delete account" 
 ("This deletes your profile, posts, comments and followers for good.") and asks the person to type their handle
 before a red "Delete my account" button enables. On success they land on the sign-in screen.
 
-Legal pages: `#privacy` and `#terms`, readable single-column pages (max ~65 characters wide) written in plain
-language for THIS product (what is stored: name, handle, email from Google/Apple, posts, drafts, comments, follows,
-time zone; who can see what; deletion; contact placeholder `hello@up2.example`). Start each with a one-line note:
-"Draft. Have this reviewed before launch." Link both from the sign-in screen (small footer line) and the avatar menu.
+Legal pages: removed for now at the owner's request. There are no #privacy or #terms routes or links.
 
 Time zones and place: on load the app calls `api.setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)`.
 An opened post shows the time zone it was written in after the date: "Monday, December 7, EST" (`post.postedFrom`).
 No city or place name is shown anywhere. Cards do not show it.
-The profile editor shows one read-only line: "Your day runs on <long zone name>. It follows where you are."
-(long name from `Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'long' })`, e.g. "Eastern Standard Time").
+The profile editor does not mention the time zone.
 
 No editing: there is no edit control anywhere. The writing panel says, in small muted text under the box:
 "You can delete a post later, but not edit it."
@@ -219,12 +214,12 @@ SVG icon. In the writing panel, once you have posted today: "You posted today. T
 else the existing line.
 
 Sharing:
-- Opened post: a "Share" button in the actions row (beside the heart). It opens a small panel with:
+- Opened post: a "Share" button in the actions row (beside the heart). It unfolds to its right, on the same row, into:
   "Copy link" (copies `<origin><pathname>#post-<handle>-<postId>`, shows "Link copied", falls back to a selectable field), and,
-  ONLY on your own posts, "Story image": renders a 1080x1920 PNG on a canvas (background from the current colour
-  mode, the question in small type, as much of the post as fits in large readable type ending with an ellipsis, your
-  name and handle, the date, the up2 wordmark), shows it as a preview, with "Save image" (download; if refused, tell them
-  to press and hold the image to save it) and, where `navigator.canShare` allows files, "Share".
+  on your own posts and on posts by PUBLIC accounts (never a private account's, other than your own), "Download": renders a
+  1080x1920 PNG on a canvas (background from the current colour mode, the question in small type, as much of the post as
+  fits, the author's name and handle, the date, the up2 wordmark) and downloads it at once with no preview. On touch
+  devices that can share files it opens the share sheet instead.
 - Profile header: a small share `icon-btn` that copies `<origin><pathname>#u-<handle>` with the same feedback.
 - `#post-<handle>-<postId>`: if `api.getPost` returns the post, show the feed with that post opened; if not, show
   that person's profile (which explains how to follow or ask) with a one-line note "Follow <first name> to read this post."

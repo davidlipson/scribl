@@ -44,7 +44,6 @@ export function Auth() {
 
         {error && <p className="form-error" role="alert">Could not sign in. {error}</p>}
         {isDemo && <p className="auth-demo">Demo with sample data. Google signs you in as Noor, a made-up writer. Apple starts a brand-new account.</p>}
-        <p className="auth-legal"><a href="#privacy">Privacy</a><a href="#terms">Terms</a></p>
       </div>
     </main>
   )

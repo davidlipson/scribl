@@ -1,5 +1,5 @@
 /* Styles for accounts and people: follow states, private accounts, requests,
-   notifications, first run, account deletion, legal pages. Tokens come from ../styles.css. */
+   notifications, first run, account deletion. Tokens come from ../styles.css. */
 
 /* ---- follow states and private accounts */
 .lock { display: inline-block; flex: none; margin-left: 6px; vertical-align: -1px; color: var(--muted); }
@@ -45,11 +45,16 @@
 .notes-empty { padding: 6px 10px 14px; color: var(--muted); }
 /* about eight rows, then it scrolls */
 .notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: min(620px, calc(100vh - 150px)); overflow-y: auto; overscroll-behavior: contain; }
-.note { border-radius: 14px; }
+/* Each row is a small grid: avatar | text | time, with a request's buttons on
+   a second line directly under the text. The link's box is dissolved into the
+   grid so the buttons can sit in the text column without being inside the link. */
+.note { border-radius: 14px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; align-items: start; padding: 9px 10px; }
+.note:has(.note-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .note:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .note.is-unread { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .note.is-unread:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.note-link { display: flex; align-items: flex-start; gap: 12px; padding: 9px 10px; border-radius: inherit; text-decoration: none; }
+.note-link { display: contents; text-decoration: none; }
+.note-link .avatar { grid-row: 1 / span 2; }
 .note-text { flex: 1; min-width: 0; display: grid; gap: 1px; padding-top: 1px; font-size: 0.9375rem; line-height: 1.35; color: color-mix(in srgb, var(--ink) 78%, transparent); }
 .note-text strong { font-weight: 500; color: var(--ink); }
 .note-text small { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -57,8 +62,13 @@
 .note.is-unread .note-text { color: var(--ink); }
 .note.is-unread .note-text strong { font-weight: 600; }
 .note.is-unread time { color: var(--ink); }
-/* lined up under the text, past the avatar */
-.note-actions { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 0 10px 11px 58px; font-size: 0.875rem; }
+.note-actions { grid-column: 2 / -1; display: flex; align-items: center; gap: 6px; min-height: 26px; padding-bottom: 2px; font-size: 0.8125rem; }
+/* approve (tick) and decline (cross): small round buttons under the name */
+.note-answer { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--quiet); box-shadow: 0 0 0 1px var(--line); color: var(--muted); transition: transform 0.15s, color 0.15s, box-shadow 0.15s; }
+.note-answer:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--muted); }
+.note-answer:active { transform: scale(0.92); }
+.note-answer.is-yes { background: var(--solid); color: var(--on-solid); box-shadow: none; }
+.note-answer.is-yes:hover { color: var(--on-solid); transform: scale(1.08); }
 @media (max-width: 560px) {
   /* The top bar is the box a fixed dropdown is placed in, so this spans the screen. */
   .notes-pop { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; }
@@ -96,20 +106,6 @@
   .choice-card > span:last-child { grid-column: 2; }
 }
 
-/* ---- privacy and terms */
-.legal article { max-width: 65ch; margin: 0 auto; padding-top: clamp(28px, 5vw, 56px); }
-.legal.is-standalone { padding-top: 0; }
-.legal-top { display: flex; align-items: center; min-height: 66px; }
-.legal-draft { display: inline-block; margin-bottom: 22px; padding: 4px 12px; border-radius: 999px; box-shadow: 0 0 0 1px var(--line); color: var(--muted); font-size: 0.8125rem; }
-.legal h1 { font-size: clamp(2rem, 6vw, 2.75rem); font-weight: 500; letter-spacing: -0.035em; line-height: 1.05; }
-.legal-lede { margin-top: 14px; color: var(--muted); font-size: 1.0625rem; }
-.legal section { margin-top: 40px; }
-.legal h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
-.legal section :is(p, ul) { margin-top: 12px; line-height: 1.65; color: color-mix(in srgb, var(--ink) 84%, transparent); }
-.legal section ul { padding-left: 20px; }
-.legal section li { margin-top: 4px; }
-.legal a { text-underline-offset: 3px; }
-.legal-foot { display: flex; gap: 22px; margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9375rem; }
 
 /* first run, step 3: search for people you know */
 .onboard-search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--muted); }

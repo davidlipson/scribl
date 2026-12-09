@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { api } from '../data/index.js'
-import { formatDay } from '../lib/util.js'
+import { formatDay, usePhone } from '../lib/util.js'
 import { Avatar, ConfirmButton, FollowButton, HeartButton } from './ui.jsx'
 import { PostShare } from './Share.jsx'
 
 // The opened post. It shares a layoutId with its card, so it grows out of
 // the card's place in the grid and shrinks back into it. `standalone` is for a
 // post opened from a link: it has no card to grow from, so it fades in.
+// On a phone the heart and the comment box sit in a second card pinned under
+// the post, so they stay in reach however long the post and its comments are.
 export function PostModal({ post, today, focusComment, mine, standalone, onClose, onHeart, onCommented, onDeleted, onFollowChange }) {
   const [comments, setComments] = useState(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const panel = useRef(null)
   const input = useRef(null)
+  const phone = usePhone()
 
   useEffect(() => {
     let live = true
@@ -24,7 +27,7 @@ export function PostModal({ post, today, focusComment, mine, standalone, onClose
     panel.current?.focus()
     // Opened from a card's comment button: go straight to the comment box
     // once the card has finished growing into place.
-    const t = focusComment && setTimeout(() => { input.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); input.current?.focus({ preventScroll: true }) }, 380)
+    const t = focusComment && setTimeout(() => { input.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); input.current?.focus({ preventScroll: true }) }, 380)
     return () => { live = false; clearTimeout(t); window.removeEventListener('keydown', onKey); document.documentElement.classList.remove('modal-open') }
   }, [post.id])
 
@@ -47,8 +50,17 @@ export function PostModal({ post, today, focusComment, mine, standalone, onClose
   }
   const removePost = async () => { await api.deletePost(post.id); onDeleted(post.id) }
 
+  const heart = <HeartButton on={post.heartedByMe} count={post.heartCount} onToggle={() => onHeart(post)} />
+  const commentForm = (
+    <form className="comment-form" onSubmit={send}>
+      <label htmlFor="comment-input" className="sr-only">Add a comment</label>
+      <input id="comment-input" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a comment" maxLength={1000} autoComplete="off" />
+      <button className="btn btn-primary" disabled={!draft.trim() || sending}>Comment</button>
+    </form>
+  )
+
   return (
-    <div className="modal-layer">
+    <div className={`modal-layer${phone ? ' is-phone' : ''}`}>
       <motion.div className="modal-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
       <motion.article
         {...(standalone ? { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.96 } } : { layoutId: `post-${post.id}` })}
@@ -79,7 +91,7 @@ export function PostModal({ post, today, focusComment, mine, standalone, onClose
           </div>
 
           <div className="modal-actions">
-            <HeartButton on={post.heartedByMe} count={post.heartCount} onToggle={() => onHeart(post)} />
+            {!phone && heart}
             <PostShare post={post} />
             {post.author.isMe && <ConfirmButton className="delete-btn" label="Delete post" confirmLabel="Delete for good?" onConfirm={removePost} />}
           </div>
@@ -95,14 +107,16 @@ export function PostModal({ post, today, focusComment, mine, standalone, onClose
                 {c.author.isMe && <ConfirmButton className="delete-btn comment-delete" label="Delete" confirmLabel="Delete?" onConfirm={() => removeComment(c.id)} />}
               </div>
             ))}
-            <form className="comment-form" onSubmit={send}>
-              <label htmlFor="comment-input" className="sr-only">Add a comment</label>
-              <input id="comment-input" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a comment" maxLength={1000} autoComplete="off" />
-              <button className="btn btn-primary" disabled={!draft.trim() || sending}>Comment</button>
-            </form>
+            {!phone && commentForm}
           </section>
         </motion.div>
       </motion.article>
+      {phone && (
+        <motion.div className="modal-bar panel" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.18 } }} exit={{ opacity: 0, y: 24, transition: { duration: 0.12 } }}>
+          {heart}
+          {commentForm}
+        </motion.div>
+      )}
     </div>
   )
 }

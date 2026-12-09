@@ -1,4 +1,4 @@
-/* Styles for streaks, "posted from", and sharing (links and story images).
+/* Styles for streaks, "posted from", and sharing (links and the downloadable picture).
    Tokens come from ../styles.css. */
 
 /* ---- streak, in a profile's stats line */
@@ -25,24 +25,18 @@
 .share-btn:hover, .share-btn.is-on { color: var(--ink); }
 .share-btn:hover svg { transform: scale(1.15); }
 .share-btn.is-on { box-shadow: 0 0 0 1px var(--muted); }
-/* the panel takes the whole row under the buttons */
-.share-panel { flex: 0 0 100%; order: 1; display: grid; gap: 16px; margin-top: 6px; padding: 16px; border-radius: 20px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); animation: pop-in 0.18s ease-out; }
-.share-options { display: flex; gap: 8px; flex-wrap: wrap; }
-.share-option { padding: 7px 16px 7px 13px; font-size: 0.9375rem; }
+/* the two options unfold to the right of the Share button, on the same row */
+.share-options { display: inline-flex; gap: 8px; flex-wrap: wrap; animation: share-unfold 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes share-unfold { from { opacity: 0; transform: translateX(-12px); } }
+.share-option { padding: 7px 16px 7px 13px; font-size: 0.9375rem; border-width: 0; }
 .share-option svg { color: var(--muted); }
-.share-note { color: var(--muted); font-size: 0.875rem; max-width: 34ch; }
+.share-option:disabled { opacity: 0.7; }
+/* shown only if copying was refused */
+.share-fallback { flex: 0 0 100%; order: 1; margin-top: 4px; }
 .share-manual { display: grid; gap: 6px; }
 .share-manual label { color: var(--muted); font-size: 0.875rem; }
 .share-manual input { width: 100%; min-width: 0; background: var(--surface); border: 0; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 8px 16px; outline: none; font-size: 0.875rem; text-overflow: ellipsis; }
 .share-manual input:focus { box-shadow: 0 0 0 1px var(--muted); }
-
-/* the story picture: a preview beside its buttons */
-.story { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; }
-.story-preview { display: block; width: 190px; height: auto; aspect-ratio: 9 / 16; border-radius: 16px; box-shadow: 0 0 0 1px var(--line), var(--shadow-1); background: var(--surface); }
-.story-preview.is-loading { animation: story-wait 1.2s ease-in-out infinite alternate; }
-@keyframes story-wait { to { opacity: 0.5; } }
-.story-side { flex: 1; min-width: 180px; display: grid; gap: 12px; padding-bottom: 4px; }
-.story-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ---- sharing a profile: an icon in the header, with its answer underneath */
 .share-wrap { position: relative; display: inline-flex; align-self: flex-start; }
@@ -55,7 +49,4 @@
   .profile-head { position: relative; }
   .share-wrap { position: absolute; top: clamp(28px, 5vw, 56px); right: 0; }
   .profile-id h1 { padding-right: 46px; }
-  .story { justify-content: center; }
-  .story-side { justify-items: center; text-align: center; }
-  .story-actions { justify-content: center; }
 }

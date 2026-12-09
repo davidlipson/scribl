@@ -190,6 +190,7 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
   const request = useRef(0) // ignore answers to requests we have moved on from
   const sentinel = useRef(null)
   const stale = useRef(false) // followed or unfollowed someone from an opened post
+  const deleted = useRef(null) // id of a post deleted from its opened view, removed once that view has closed
 
   const load = useCallback(async (page) => {
     const mine = request.current
@@ -243,14 +244,22 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
       {/* If you followed or unfollowed from the opened post, the feed is out of
           date. Reload only after the post has finished shrinking back into its
           card; reloading sooner removes the card it is shrinking into. */}
-      <AnimatePresence onExitComplete={() => { if (stale.current) { stale.current = false; request.current++; load(1) } }}>
+      <AnimatePresence onExitComplete={() => {
+        // A deleted post leaves the grid only now, for the same reason.
+        if (deleted.current) {
+          const id = deleted.current
+          deleted.current = null
+          setPosts((list) => list.filter((p) => p.id !== id)); setTotal((n) => n - 1); onPostDeleted?.()
+        }
+        if (stale.current) { stale.current = false; request.current++; load(1) }
+      }}>
         {open && (
           <PostModal
             key={open.id} post={open} today={today} focusComment={toComment} mine={scope !== 'user' && open.author.isMe}
             onClose={() => setOpenId(null)}
             onFollowChange={() => { stale.current = true }} onHeart={heart}
             onCommented={(id, delta) => patch(id, (p) => ({ commentCount: p.commentCount + delta }))}
-            onDeleted={(id) => { setOpenId(null); setPosts((list) => list.filter((p) => p.id !== id)); setTotal((n) => n - 1); onPostDeleted?.() }}
+            onDeleted={(id) => { deleted.current = id; setOpenId(null) }}
           />
         )}
       </AnimatePresence>

@@ -91,8 +91,12 @@ export function Notifications({ user, onChange }) {
                         {state
                           ? <span className="muted">{state === 'approved' ? 'Approved' : 'Declined'}</span>
                           : <>
-                              <button className="btn btn-primary btn-compact" onClick={() => answer(n, true)}>Approve</button>
-                              <button className="btn btn-quiet btn-compact" onClick={() => answer(n, false)}>Decline</button>
+                              <button className="note-answer is-yes" onClick={() => answer(n, true)} aria-label={`Approve ${n.actor.displayName}`} title="Approve">
+                                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5.500 12.500l4.500 4.500 8.500-9.500" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                              </button>
+                              <button className="note-answer" onClick={() => answer(n, false)} aria-label={`Decline ${n.actor.displayName}`} title="Decline">
+                                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+                              </button>
                             </>}
                       </div>
                     )}
