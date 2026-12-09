@@ -51,7 +51,7 @@ export function Composer({ today, onPublished }) {
   }, [body, today])
 
   if (!today) return <div className="composer" aria-busy="true" />
-  if (today.hasPosted) return <p className="posted-note">You posted today. See you tomorrow.</p>
+  if (today.hasPosted) return <p className="posted-note">{today.streak >= 2 ? `You posted today. That is ${today.streak} days in a row.` : 'You posted today. See you tomorrow.'}</p>
 
   const words = countWords(body)
   const ready = words >= MIN_WORDS && words <= MAX_WORDS
@@ -82,6 +82,7 @@ export function Composer({ today, onPublished }) {
     <form className="composer" onSubmit={publish}>
       <label htmlFor="post-body" className="sr-only">Your post</label>
       <textarea id="post-body" ref={box} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Start anywhere." rows={4} />
+      <p className="composer-note">You can delete a post later, but not edit it.</p>
       <div className="composer-foot">
         <p className="draft-status" role="status">
           {draft === 'saving' ? 'Saving draft' : draft === 'saved' ? 'Draft saved' : draft === 'failed' ? 'Could not save the draft. It is kept in this browser.' : ''}

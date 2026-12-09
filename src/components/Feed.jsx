@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { api } from '../data/index.js'
 import { excerpt, formatDay, formatMonth } from '../lib/util.js'
-import { Avatar, CommentIcon, FollowButton, HeartButton } from './ui.jsx'
+import { Avatar, CommentIcon, FollowButton, HeartButton, LockIcon } from './ui.jsx'
 import { Calendar, MonthPicker } from './Calendar.jsx'
 import { PostModal } from './PostModal.jsx'
 
@@ -140,7 +140,7 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
               <li key={p.id}>
                 <button className="people-row" onClick={() => pick(p)}>
                   <Avatar user={p} size={32} />
-                  <span><strong>{p.isMe ? 'You' : p.displayName}</strong><small>@{p.username}</small></span>
+                  <span><strong>{p.isMe ? 'You' : p.displayName}{p.isPrivate && <LockIcon />}</strong><small>@{p.username}</small></span>
                   <em>Show their posts</em>
                 </button>
               </li>
@@ -149,10 +149,10 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
               <li key={p.id} className="people-row">
                 <a className="byline" href={`#u-${p.username}`} onClick={() => setOpen(false)}>
                   <Avatar user={p} size={32} />
-                  <span><strong>{p.displayName}</strong><small>@{p.username}</small></span>
+                  <span><strong>{p.displayName}{p.isPrivate && <LockIcon />}</strong><small>@{p.username}</small></span>
                 </a>
-                <FollowButton person={p} onChange={(on) => {
-                  setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, followedByMe: on } : x)))
+                <FollowButton person={p} onChange={(state) => {
+                  setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, followState: state, followedByMe: state === 'following' } : x)))
                   setFollowed((n) => n + 1)
                 }} />
               </li>
@@ -337,5 +337,39 @@ function PostCard({ post, today, mine, onOpen, onComment, onHeart }) {
         </footer>
       </motion.article>
     </div>
+  )
+}
+
+// A post opened from a link (#post-<handle>-<id>), shown over the feed. It is
+// not tied to a card in the feed, so it keeps its own copy of the post.
+// Closing it leaves you on the feed.
+export function LinkedPost({ post: linked, today, onChanged, onDeleted }) {
+  const [post, setPost] = useState(linked)
+  const [open, setOpen] = useState(true)
+  const hash = useRef(location.hash)
+  const changed = useRef(false) // hearted or commented: the card underneath is out of date
+  const heart = () => {
+    const flip = (on) => setPost((p) => ({ ...p, heartedByMe: on, heartCount: p.heartCount + (on ? 1 : -1) }))
+    const on = !post.heartedByMe
+    changed.current = true
+    flip(on)
+    api.setHeart(post.id, on).catch(() => flip(!on))
+  }
+  const closed = () => {
+    // Unless a link inside the post has already taken you somewhere else.
+    if (location.hash === hash.current) location.hash = 'home'
+    if (changed.current) onChanged()
+  }
+  return (
+    <AnimatePresence onExitComplete={closed}>
+      {open && (
+        <PostModal post={post} today={today} mine={post.author.isMe} standalone
+          onClose={() => setOpen(false)} onHeart={heart}
+          onCommented={(id, delta) => { changed.current = true; setPost((p) => ({ ...p, commentCount: p.commentCount + delta })) }}
+          onFollowChange={() => { changed.current = true }}
+          onDeleted={() => { changed.current = false; setOpen(false); onDeleted() }}
+        />
+      )}
+    </AnimatePresence>
   )
 }

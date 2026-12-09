@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './data/index.js'
 import { useRoute } from './lib/util.js'
 import { Auth } from './components/Auth.jsx'
 import { AccountMenu } from './components/AccountMenu.jsx'
 import { ModeSwitch } from './components/ModeSwitch.jsx'
-import { Browse } from './components/Feed.jsx'
+import { Browse, LinkedPost } from './components/Feed.jsx'
 import { ComposeDock } from './components/Composer.jsx'
 import { People, Profile } from './components/Profile.jsx'
+import { Notifications } from './components/Notifications.jsx'
+import { Onboarding } from './components/Onboarding.jsx'
+import { Legal } from './components/Legal.jsx'
 
 export default function App() {
   const route = useRoute()
@@ -21,9 +24,28 @@ export default function App() {
   }, [])
 
   const userId = user?.id
+  // "Today" follows the time zone the person is in, so tell the server the
+  // browser's zone once per sign-in, before the first read of today.
+  const zone = useRef({ id: null, sent: null })
   useEffect(() => {
-    if (userId) api.today().then(setToday).catch(() => {})
+    if (!userId) return
+    if (zone.current.id !== userId) {
+      zone.current = { id: userId, sent: Promise.resolve().then(() => api.setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)).catch(() => {}) }
+    }
+    zone.current.sent.then(() => api.today()).then(setToday).catch(() => {})
   }, [userId, version])
+
+  // A link to one post (#post-<handle>-<id>): undefined while looking it up,
+  // null when it is gone or I am not allowed to read it.
+  const linkedId = route.name === 'post' ? route.postId : null
+  const [linked, setLinked] = useState(undefined)
+  useEffect(() => {
+    setLinked(undefined)
+    if (!linkedId || !userId) return
+    let live = true
+    api.getPost(linkedId).then((p) => live && setLinked(p)).catch(() => live && setLinked(null))
+    return () => { live = false }
+  }, [linkedId, userId])
 
   useEffect(() => {
     if (!toast) return
@@ -35,7 +57,8 @@ export default function App() {
   const postDeleted = () => { setToast('Post deleted'); api.today().then(setToday).catch(() => {}) }
 
   if (user === undefined) return <div className="boot" aria-busy="true" />
-  if (!user) return <Auth />
+  if (!user) return route.name === 'legal' ? <Legal page={route.page} standalone /> : <Auth />
+  if (!user.onboarded) return <Onboarding key={user.id} user={user} onDone={setUser} />
 
   return (
     <>
@@ -43,13 +66,23 @@ export default function App() {
         <a className="wordmark" href="#home" aria-label="up2 home">up2</a>
         <div id="topbar-slot" className="topbar-slot" />
         <nav>
+          <Notifications key={user.id} user={user} onChange={() => setVersion((v) => v + 1)} />
           <ModeSwitch user={user} />
           <AccountMenu user={user} />
         </nav>
       </header>
 
       <main>
-        {route.name === 'home' && <Home today={today} version={version} onPostDeleted={postDeleted} />}
+        {/* A linked post opens over the feed, and closing it leaves the feed in place. */}
+        {(route.name === 'home' || (route.name === 'post' && linked)) && <Home today={today} version={version} onPostDeleted={postDeleted} />}
+        {route.name === 'post' && linked && today && (
+          <LinkedPost key={linked.id} post={linked} today={today.day}
+            onChanged={() => setVersion((v) => v + 1)} onDeleted={() => { setVersion((v) => v + 1); postDeleted() }} />
+        )}
+        {route.name === 'post' && linked === null && today && (
+          <Profile username={route.username} today={today.day} version={version} onPostDeleted={postDeleted}
+            note={(name) => `Follow ${name} to read this post.`} />
+        )}
         {route.name === 'profile' && today && (
           <Profile username={route.username} today={today.day} version={version} onPostDeleted={postDeleted}
             onProfileSaved={(saved) => {
@@ -59,7 +92,8 @@ export default function App() {
               if (saved.username !== route.username) location.hash = `u-${saved.username}`
             }} />
         )}
-        {route.name === 'people' && <People username={route.username} kind={route.kind} />}
+        {route.name === 'people' && <People username={route.username} kind={route.kind} version={version} />}
+        {route.name === 'legal' && <Legal page={route.page} />}
       </main>
 
       <ComposeDock today={today} onPublished={() => { setVersion((v) => v + 1); setToast('Published') }} />

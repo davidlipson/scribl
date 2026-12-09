@@ -3,10 +3,12 @@ import { motion } from 'motion/react'
 import { api } from '../data/index.js'
 import { formatDay } from '../lib/util.js'
 import { Avatar, ConfirmButton, FollowButton, HeartButton } from './ui.jsx'
+import { PostShare } from './Share.jsx'
 
 // The opened post. It shares a layoutId with its card, so it grows out of
-// the card's place in the grid and shrinks back into it.
-export function PostModal({ post, today, focusComment, mine, onClose, onHeart, onCommented, onDeleted, onFollowChange }) {
+// the card's place in the grid and shrinks back into it. `standalone` is for a
+// post opened from a link: it has no card to grow from, so it fades in.
+export function PostModal({ post, today, focusComment, mine, standalone, onClose, onHeart, onCommented, onDeleted, onFollowChange }) {
   const [comments, setComments] = useState(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -49,7 +51,7 @@ export function PostModal({ post, today, focusComment, mine, onClose, onHeart, o
     <div className="modal-layer">
       <motion.div className="modal-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
       <motion.article
-        layoutId={`post-${post.id}`}
+        {...(standalone ? { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.96 } } : { layoutId: `post-${post.id}` })}
         className="modal panel"
         role="dialog" aria-modal="true" aria-label={`Post by ${post.author.displayName}`}
         tabIndex={-1} ref={panel}
@@ -65,7 +67,7 @@ export function PostModal({ post, today, focusComment, mine, onClose, onHeart, o
                 <a href={`#u-${post.author.username}`} onClick={onClose}>
                   <strong>{mine ? 'You' : post.author.displayName} <i className="handle">@{post.author.username}</i></strong>
                 </a>
-                <small>{formatDay(post.day, today, 'long')}</small>
+                <small>{formatDay(post.day, today, 'long')}{post.postedFrom ? `, ${post.postedFrom}` : ''}</small>
               </span>
               {!post.author.isMe && <FollowButton small person={post.author} onChange={onFollowChange} />}
             </div>
@@ -78,6 +80,7 @@ export function PostModal({ post, today, focusComment, mine, onClose, onHeart, o
 
           <div className="modal-actions">
             <HeartButton on={post.heartedByMe} count={post.heartCount} onToggle={() => onHeart(post)} />
+            <PostShare post={post} />
             {post.author.isMe && <ConfirmButton className="delete-btn" label="Delete post" confirmLabel="Delete for good?" onConfirm={removePost} />}
           </div>
 

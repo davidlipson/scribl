@@ -63,18 +63,32 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, className = '' }
   )
 }
 
+// A small padlock shown after a private person's name.
+export const LockIcon = () => (
+  <svg className="lock" viewBox="0 0 24 24" width="14" height="14" role="img" aria-label="Private account">
+    <rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M8.5 10.500V8a3.500 3.500 0 0 1 7 0v2.500" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+)
+
+// Follow, Requested or Following. Following a private account asks first, so
+// the state shown is always the one the server answers with.
 // `small` is the compact version used under the name in an opened post.
 export function FollowButton({ person, onChange, small }) {
-  const [on, setOn] = useState(person.followedByMe)
+  const [state, setState] = useState(person.followState ?? (person.followedByMe ? 'following' : 'none'))
+  useEffect(() => { if (person.followState) setState(person.followState) }, [person.followState])
   if (person.isMe) return null
   const toggle = async () => {
-    const next = !on
-    setOn(next)
-    try { await api.setFollow(person.id, next); onChange?.(next) } catch { setOn(!next) }
+    const before = state
+    const on = state === 'none'
+    setState(on ? (person.isPrivate ? 'requested' : 'following') : 'none')
+    try { const next = await api.setFollow(person.id, on); setState(next); onChange?.(next) } catch { setState(before) }
   }
+  const label = state === 'following' ? 'Following' : state === 'requested' ? 'Requested' : person.isPrivate ? 'Ask to follow' : 'Follow'
   return (
-    <button className={`btn ${small ? 'follow-mini' : 'follow-btn'} ${on ? 'btn-quiet' : 'btn-primary'}`} onClick={toggle} aria-pressed={on}>
-      {on ? 'Following' : 'Follow'}
+    <button type="button" className={`btn ${small ? 'follow-mini' : 'follow-btn'} ${state === 'none' ? 'btn-primary' : 'btn-quiet'}${state === 'requested' ? ' is-requested' : ''}`}
+      onClick={toggle} aria-pressed={state !== 'none'} title={state === 'requested' ? 'Cancel request' : undefined}>
+      {label}
     </button>
   )
 }
