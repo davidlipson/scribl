@@ -19,18 +19,22 @@
 .modal-scroll > *, .comments > * { min-width: 0; }
 .modal-actions { justify-content: flex-start; flex-wrap: wrap; }
 .modal-actions .delete-btn { margin-left: auto; }
-/* the same outlined pill as the heart beside it */
-.share-btn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 999px; padding: 7px 16px; font-weight: 600; color: color-mix(in srgb, var(--ink) 68%, transparent); box-shadow: 0 0 0 1px var(--line); transition: color 0.2s, box-shadow 0.2s; }
+/* A round share icon. Pointing at it unfolds one separate pill beside it,
+   holding both options, built like the search bar with its date button. */
+.share { display: inline-flex; align-items: center; gap: 8px; }
+.share-btn { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; background: none; border: 0; border-radius: 50%; color: color-mix(in srgb, var(--ink) 68%, transparent); box-shadow: 0 0 0 1px var(--line); transition: color 0.2s, box-shadow 0.2s; }
 .share-btn svg { transition: transform 0.2s; }
-.share-btn:hover, .share-btn.is-on { color: var(--ink); }
-.share-btn:hover svg { transform: scale(1.15); }
-.share-btn.is-on { box-shadow: 0 0 0 1px var(--muted); }
-/* the two options unfold to the right of the Share button, on the same row */
-.share-options { display: inline-flex; gap: 8px; flex-wrap: wrap; animation: share-unfold 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes share-unfold { from { opacity: 0; transform: translateX(-12px); } }
-.share-option { padding: 7px 16px 7px 13px; font-size: 0.9375rem; border-width: 0; }
-.share-option svg { color: var(--muted); }
+.share-btn:hover, .share-btn.is-on { color: var(--ink); box-shadow: 0 0 0 1px var(--muted); }
+.share-btn.is-on svg { transform: scale(1.12); }
+.share-options { display: inline-flex; align-items: center; height: 38px; padding: 0 4px; border-radius: 999px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); animation: share-unfold 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes share-unfold { from { opacity: 0; transform: translateX(-10px); } }
+.share-option { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; background: none; border: 0; border-radius: 999px; color: var(--muted); font-size: 0.875rem; white-space: nowrap; transition: background 0.2s, color 0.2s; }
+.share-option:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .share-option:disabled { opacity: 0.7; }
+/* a hairline between the two, as between the search box and its date button */
+.share-option + .share-option { margin-left: 9px; }
+.share-option + .share-option::before { content: ''; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
+:root[data-mode='vibrant'] .share-option { color: color-mix(in srgb, var(--ink) 70%, transparent); }
 /* shown only if copying was refused */
 .share-fallback { flex: 0 0 100%; order: 1; margin-top: 4px; }
 .share-manual { display: grid; gap: 6px; }

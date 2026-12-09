@@ -80,14 +80,17 @@ async function downloadPicture(post) {
   if (blob) setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
 
-// On an opened post: a Share button that unfolds to its right into Copy link
-// and, for your own posts and posts by public accounts, Download (a picture
-// of the post). Nothing opens underneath.
+// On an opened post: a share icon. Pointing at it (or tapping it on a touch
+// screen, or tabbing to it) unfolds one pill beside it holding Copy link and,
+// for your own posts and posts by public accounts, Download (a picture of the
+// post). Nothing opens underneath.
 export function PostShare({ post }) {
   const [open, setOpen] = useState(false)
   const [picture, setPicture] = useState('idle') // 'idle' | 'working' | 'failed'
   const url = postLink(post)
   const [copyState, copy] = useCopy(url)
+  const wrap = useRef(null)
+  const byMouse = useRef(false)
 
   const download = async () => {
     if (picture === 'working') return
@@ -95,28 +98,43 @@ export function PostShare({ post }) {
     try { await downloadPicture(post); setPicture('idle') } catch { setPicture('failed') }
   }
 
+  // Touch has no hover: a tap opens it, and a tap anywhere else closes it.
+  useEffect(() => {
+    if (!open) return
+    const outside = (e) => { if (e.pointerType !== 'mouse' && !wrap.current?.contains(e.target)) setOpen(false) }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+
   return (
     <>
-      <button className={`share-btn${open ? ' is-on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <ShareIcon /> Share
-      </button>
-      {open && (
-        <span className="share-options" role="group" aria-label="Share this post">
-          <button className="btn btn-quiet share-option" onClick={copy}>
-            {copyState === 'copied' ? <TickIcon /> : <LinkIcon />}
-            <span role="status">{copyState === 'copied' ? 'Link copied' : 'Copy link'}</span>
-          </button>
-          {/* Your own posts, and posts by public accounts. A private account's writing never becomes a shareable image. */}
-          {(post.author.isMe || !post.author.isPrivate) && (
-            <button className="btn btn-quiet share-option" onClick={download} disabled={picture === 'working'}>
-              <DownloadIcon />
-              <span role="status">{picture === 'working' ? 'Preparing' : picture === 'failed' ? 'Could not make the image. Try again' : 'Download'}</span>
+      <span className="share" ref={wrap}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') { byMouse.current = true; setOpen(true) } }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') { byMouse.current = false; setOpen(false) } }}
+        onFocus={() => setOpen(true)}
+        onBlur={(e) => { if (!byMouse.current && !e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+        <button className={`share-btn${open ? ' is-on' : ''}`} aria-label="Share this post" aria-expanded={open}
+          onClick={() => { if (!byMouse.current) setOpen(true) }}>
+          <ShareIcon />
+        </button>
+        {open && (
+          <span className="share-options" role="group" aria-label="Share this post">
+            <button className="share-option" onClick={copy}>
+              {copyState === 'copied' ? <TickIcon /> : <LinkIcon />}
+              <span role="status">{copyState === 'copied' ? 'Link copied' : 'Copy link'}</span>
             </button>
-          )}
-        </span>
-      )}
+            {/* Your own posts, and posts by public accounts. A private account's writing never becomes a shareable image. */}
+            {(post.author.isMe || !post.author.isPrivate) && (
+              <button className="share-option" onClick={download} disabled={picture === 'working'}>
+                <DownloadIcon />
+                <span role="status">{picture === 'working' ? 'Preparing' : picture === 'failed' ? 'Try again' : 'Download'}</span>
+              </button>
+            )}
+          </span>
+        )}
+      </span>
       {/* Only when copying was refused: the link, to copy by hand. */}
-      {open && copyState === 'manual' && <div className="share-fallback"><LinkField url={url} /></div>}
+      {copyState === 'manual' && <div className="share-fallback"><LinkField url={url} /></div>}
     </>
   )
 }
