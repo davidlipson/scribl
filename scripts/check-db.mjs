@@ -1,6 +1,6 @@
 // Runs the migration and seed in an in-process Postgres (PGlite) with a
 // stand-in for Supabase's auth schema, then exercises the rules.
-// It checks the SQL, the constraints and the main row level security rules.
+// It checks the SQL, the constraints, the triggers and the row level security rules.
 // It does not check real sign-in: test that against a Supabase project.
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
@@ -17,7 +17,7 @@ await db.exec(`
     created_at timestamptz, updated_at timestamptz, confirmation_token text, recovery_token text,
     email_change text, email_change_token_new text);
   create table auth.identities (
-    id uuid primary key, user_id uuid references auth.users(id), provider_id text, identity_data jsonb,
+    id uuid primary key, user_id uuid references auth.users(id) on delete cascade, provider_id text, identity_data jsonb,
     provider text, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -32,13 +32,23 @@ const fails = async (sql, params) => { try { await db.query(sql, params); return
 
 const counts = await one(`select (select count(*) from profiles)::int users, (select count(*) from posts)::int posts,
   (select min(word_count(body)) from posts)::int minw, (select max(word_count(body)) from posts)::int maxw`)
-ok('seed loaded', counts.users === 7 && counts.posts > 15, JSON.stringify(counts))
+ok('seed loaded', counts.users === 8 && counts.posts > 15, JSON.stringify(counts))
+const seeded = await one(`select
+  (select count(*) from follows where status = 'pending')::int pending,
+  (select count(*) from posts p join profiles a on a.id = p.author_id where p.tz is distinct from a.timezone)::int wrong_tz,
+  (select count(*) from profiles where onboarded_at is null)::int not_onboarded,
+  (select count(*) from profiles where is_private)::int private,
+  (select string_agg(distinct kind, ',' order by kind) from notifications) kinds`)
+ok('seed: one pending request, two private accounts, everyone onboarded, posts carry the author\'s zone',
+  seeded.pending === 1 && seeded.private === 2 && seeded.not_onboarded === 0 && seeded.wrong_tz === 0, JSON.stringify(seeded))
+ok('seed: sample notifications', seeded.kinds === 'comment,follow,follow_request,heart', seeded.kinds)
 
 const noor = '00000000-0000-4000-8000-000000000001'
 await db.exec(`set request.jwt.claim.sub = '${noor}'`)
 
 const status = (await one('select today_status() s')).s
 ok('today: not posted yet', status.has_posted === false)
+ok('today: carries the time zone and the streak so far', status.timezone === 'America/Toronto' && status.streak === 2, JSON.stringify(status))
 
 const words = (n) => Array.from({ length: n }, (_, i) => 'word' + i).join(' ')
 ok('99 words rejected', await fails('insert into posts (author_id, body) values ($1, $2)', [noor, words(99)]))
@@ -50,6 +60,7 @@ ok('publishing clears the draft', (await one('select count(*)::int n from drafts
 const mine = await one('select day = up2_today() as today from posts where author_id = $1 order by created_at desc limit 1', [noor])
 ok('post is forced onto today', mine.today)
 ok('second post the same day rejected', await fails('insert into posts (author_id, body) values ($1, $2)', [noor, words(120)]))
+ok('posting today extends the streak', (await one('select today_status() s')).s.streak === 3)
 
 const prof = await one(`select follower_count, following_count, post_count from profile_stats where username = 'noor'`)
 ok('profile stats', prof.following_count === 5 && prof.post_count === 5, JSON.stringify(prof))
@@ -58,13 +69,31 @@ await db.query(`update profiles set color_mode = 'vibrant' where id = $1`, [noor
 ok('colour mode saved on the profile', (await one(`select color_mode from profile_stats where username = 'noor'`)).color_mode === 'vibrant')
 ok('unknown colour mode rejected', await fails(`update profiles set color_mode = 'neon' where id = $1`, [noor]))
 
-// Row level security, as the signed-in role. Noor does not follow Jude.
+// Row level security, as the signed-in role. Noor does not follow Jude
+// (private) or Omar (public).
+const maya = '00000000-0000-4000-8000-000000000002'
 const jude = '00000000-0000-4000-8000-000000000007'
+const omar = '00000000-0000-4000-8000-000000000008'
+let me = noor
+const as = (uid) => db.exec(`set request.jwt.claim.sub = '${me = uid}'`)
+// Seeds and the service role: no signed-in user, no row level security.
+const admin = async (sql, params) => {
+  await db.exec(`reset role; set request.jwt.claim.sub = ''`)
+  try { return (await db.query(sql, params)).rows[0] } finally { await db.exec(`set role authenticated; set request.jwt.claim.sub = '${me}'`) }
+}
+const follow = (a, b) => one('select status from follows where follower_id = $1 and following_id = $2', [a, b])
+const notes = async (recipient, actor, kind) =>
+  (await admin('select count(*)::int n from notifications where recipient_id = $1 and actor_id = $2 and kind = $3', [recipient, actor, kind])).n
+const signUp = async (name, tz = 'America/Toronto', isPrivate = false) => {
+  const { id } = await admin(`insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), $1, '{}') returning id`, [`${name}@up2.test`])
+  await admin('update profiles set timezone = $2, is_private = $3 where id = $1', [id, tz, isPrivate])
+  return id
+}
 await db.exec(`grant usage on schema public, auth to authenticated;
   grant all on all tables in schema public to authenticated;
   set role authenticated`)
 const seen = await one(`select count(*)::int n, count(*) filter (where username = 'jude')::int jude from feed_posts`)
-ok('feed shows only you and people you follow', seen.n === counts.posts + 1 - 2 && seen.jude === 0, JSON.stringify(seen))
+ok('feed shows only you and people you follow', seen.n === counts.posts + 1 - 3 && seen.jude === 0, JSON.stringify(seen))
 const judePost = '10000000-0000-4000-8000-000000000006'
 ok('cannot read comments or hearts on an unfollowed post', (await one(`select (select count(*) from comments where post_id = $1)::int + (select count(*) from hearts where post_id = $1)::int n`, [judePost])).n === 0)
 ok('cannot heart an unfollowed post', await fails('insert into hearts (post_id, user_id) values ($1, $2)', [judePost, noor]))
@@ -74,12 +103,184 @@ ok('cannot read someone else\'s draft', (await one('select count(*)::int n from 
 await db.exec(`set request.jwt.claim.sub = '${noor}'`)
 await db.query('delete from drafts where author_id = $1', [noor])
 ok('cannot follow as someone else', await fails('insert into follows (follower_id, following_id) values ($1, $2)', [jude, noor]))
-await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [noor, jude])
-ok('following unlocks their posts', (await one(`select count(*)::int n from feed_posts where username = 'jude'`)).n === 2)
-await db.exec('reset role')
+
+// Posts are never editable.
+const edit = await db.query(`update posts set body = $2 where author_id = $1`, [noor, words(150)])
+ok('posts cannot be updated', edit.affectedRows === 0
+  && (await admin('select count(*)::int n from posts where author_id = $1 and body = $2', [noor, words(150)])).n === 0)
+
+// Following a public account.
+await as(noor)
+await db.query(`insert into follows (follower_id, following_id, status) values ($1, $2, 'pending')`, [noor, omar])
+ok('a public follow is accepted at once', (await follow(noor, omar)).status === 'accepted')
+ok('and unlocks their posts', (await one(`select count(*)::int n from feed_posts where username = 'omar'`)).n === 1)
+ok('notification: follow', await notes(omar, noor, 'follow') === 1)
+
+// Asking to follow a private account.
+await db.query(`insert into follows (follower_id, following_id, status) values ($1, $2, 'accepted')`, [noor, jude])
+ok('a private follow is pending', (await follow(noor, jude)).status === 'pending')
+const asked = await one(`select follow_state, followed_by_me, is_private, streak, follower_count from profile_stats where username = 'jude'`)
+ok('profile shows the request, and it does not count as a follower yet',
+  asked.follow_state === 'requested' && !asked.followed_by_me && asked.is_private && asked.follower_count === 2, JSON.stringify(asked))
+ok('a pending follower cannot read posts', (await one(`select count(*)::int n from feed_posts where username = 'jude'`)).n === 0 && asked.streak === 0)
+ok('a pending follower cannot heart or comment', await fails('insert into hearts (post_id, user_id) values ($1, $2)', [judePost, noor])
+  && await fails(`insert into comments (post_id, author_id, body) values ($1, $2, 'hello')`, [judePost, noor]))
+ok('notification: follow_request', await notes(jude, noor, 'follow_request') === 1)
+await db.query(`update follows set status = 'accepted' where follower_id = $1 and following_id = $2`, [noor, jude])
+ok('the person asking cannot approve their own request', (await follow(noor, jude)).status === 'pending')
+await as(maya)
+ok('a request is hidden from everyone else', (await follow(noor, jude)) === undefined)
+await db.query(`update follows set status = 'accepted' where follower_id = $1 and following_id = $2`, [noor, jude])
+await db.query('delete from follows where follower_id = $1 and following_id = $2', [noor, jude])
+ok('a third person can neither approve nor delete it', (await admin('select status from follows where follower_id = $1 and following_id = $2', [noor, jude])).status === 'pending')
+await as(jude)
+ok('approving cannot swap in a different follower', await fails(`update follows set status = 'accepted', follower_id = $3 where follower_id = $1 and following_id = $2`, [noor, jude, omar]))
+await db.query(`update follows set status = 'accepted' where follower_id = $1 and following_id = $2`, [noor, jude])
+ok('only the followed person can approve', (await follow(noor, jude)).status === 'accepted')
+ok('an accepted follow cannot be put back to pending',
+  (await db.query(`update follows set status = 'pending' where follower_id = $1 and following_id = $2`, [noor, jude]).then((r) => r.affectedRows === 0, () => true))
+  && (await follow(noor, jude)).status === 'accepted')
+ok('notification: request_accepted, and the request notice is gone',
+  await notes(noor, jude, 'request_accepted') === 1 && await notes(jude, noor, 'follow_request') === 0)
+await as(noor)
+const approved = await one(`select follow_state, followed_by_me, follows_me, streak, follower_count from profile_stats where username = 'jude'`)
+ok('after approval the posts can be read', (await one(`select count(*)::int n from feed_posts where username = 'jude'`)).n === 2
+  && approved.follow_state === 'following' && approved.followed_by_me && approved.follows_me && approved.follower_count === 3, JSON.stringify(approved))
+const fp = await one(`select tz, is_private from feed_posts where id = $1`, [judePost])
+ok('feed rows carry tz and is_private', fp.tz === 'Asia/Seoul' && fp.is_private === true, JSON.stringify(fp))
+
+// Either side can end a follow.
+await db.query('delete from follows where follower_id = $1 and following_id = $2', [noor, omar])
+ok('the follower can unfollow', (await follow(noor, omar)) === undefined)
+ok('omar is waiting on noor (seed)', (await follow(omar, noor)).status === 'pending' && await notes(noor, omar, 'follow_request') === 1)
+await db.query('delete from follows where follower_id = $1 and following_id = $2', [omar, noor])
+ok('the followed person can decline, which clears the notification', (await follow(omar, noor)) === undefined && await notes(noor, omar, 'follow_request') === 0)
+await as(omar)
+await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [omar, noor])
+await db.query('delete from follows where follower_id = $1 and following_id = $2', [omar, noor])
+ok('the person asking can cancel, which clears the notification', (await follow(omar, noor)) === undefined && await notes(noor, omar, 'follow_request') === 0)
+await as(jude)
+await db.query('delete from follows where follower_id = $1 and following_id = $2', [noor, jude])
+await as(noor)
+ok('the followed person can remove a follower, who loses access', (await follow(noor, jude)) === undefined
+  && (await one(`select count(*)::int n from feed_posts where username = 'jude'`)).n === 0)
+
+// Going public lets in everyone who was waiting.
+const ada = await signUp('ada', 'America/Toronto', true)
+const bo = await signUp('bo')
+const cy = await signUp('cy')
+for (const who of [bo, cy]) {
+  await as(who)
+  await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [who, ada])
+}
+await as(ada)
+const waiting = await one(`select count(*)::int n from follows where following_id = $1 and status = 'pending'`, [ada])
+await db.query('update profiles set is_private = false where id = $1', [ada])
+const let_in = await one(`select count(*)::int n from follows where following_id = $1 and status = 'accepted'`, [ada])
+ok('going public accepts pending requests', waiting.n === 2 && let_in.n === 2
+  && await notes(bo, ada, 'request_accepted') === 1 && await notes(cy, ada, 'request_accepted') === 1 && await notes(ada, bo, 'follow_request') === 0)
+
+// Hearts and comments notify the author, and nobody else can see them.
+await as(maya)
+await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [maya, omar])
+const omarPost = (await one('select id from posts where author_id = $1', [omar])).id
+await admin('delete from hearts where post_id = $1 and user_id = $2', [omarPost, maya])
+await admin(`delete from notifications where recipient_id = $1 and actor_id = $2 and kind in ('heart', 'comment')`, [omar, maya])
+await db.query('insert into hearts (post_id, user_id) values ($1, $2)', [omarPost, maya])
+await db.query('delete from hearts where post_id = $1 and user_id = $2', [omarPost, maya])
+await db.query('insert into hearts (post_id, user_id) values ($1, $2)', [omarPost, maya])
+ok('notification: heart (once, however often it is toggled)', await notes(omar, maya, 'heart') === 1)
+await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 'Save me a loaf.')`, [omarPost, maya])
+ok('notification: comment', await notes(omar, maya, 'comment') === 1
+  && (await admin(`select count(*)::int n from notifications where recipient_id = $1 and post_id = $2 and kind = 'comment'`, [omar, omarPost])).n === 1)
+ok('only the recipient can read a notification', (await one('select count(*)::int n from notifications where recipient_id = $1', [omar])).n === 0)
+const untouched = await admin('select count(*)::int n, count(*) filter (where read_at is null)::int unread from notifications where recipient_id = $1', [omar])
+await db.query('update notifications set read_at = now() where recipient_id = $1', [omar])
+await db.query('delete from notifications where recipient_id = $1', [omar])
+ok('nobody can write a notification by hand', await fails(`insert into notifications (recipient_id, actor_id, kind) values ($1, $2, 'follow')`, [omar, maya]))
+await as(omar)
+const inbox = await one(`select count(*)::int n, count(*) filter (where read_at is null)::int unread,
+  count(*) filter (where kind in ('heart', 'comment') and actor_id = $1)::int from_maya from notifications`, [maya])
+ok('the recipient reads theirs, untouched by others', inbox.n === untouched.n && inbox.unread === untouched.unread && inbox.unread > 0 && inbox.from_maya === 2, JSON.stringify(inbox))
+await db.query('update notifications set read_at = now() where read_at is null')
+ok('the recipient can mark them read', (await one('select count(*)::int n from notifications where read_at is null')).n === 0)
+const before = (await admin('select count(*)::int n from notifications where recipient_id = $1', [omar])).n
+await db.query('insert into hearts (post_id, user_id) values ($1, $2) on conflict do nothing', [omarPost, omar])
+await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 'Thank you.')`, [omarPost, omar])
+ok('your own heart and comment do not notify you', (await admin('select count(*)::int n from notifications where recipient_id = $1', [omar])).n === before)
+
+// Time zones: these two are 25 hours apart, so their dates always differ.
+const kiri = await signUp('kiri', 'Pacific/Kiritimati')
+const pago = await signUp('pago', 'Pacific/Pago_Pago')
+await as(kiri)
+const kToday = await one(`select up2_today()::text d, (now() at time zone 'Pacific/Kiritimati')::date::text expected, today_status() s`)
+await db.query('insert into posts (author_id, body) values ($1, $2)', [kiri, words(110)])
+const kPost = await one('select day::text, tz from posts where author_id = $1', [kiri])
+await as(pago)
+const pToday = await one(`select up2_today()::text d, (now() at time zone 'Pacific/Pago_Pago')::date::text expected, today_status() s`)
+ok('up2_today() differs for two people in far-apart zones', kToday.d !== pToday.d && kToday.d === kToday.expected && pToday.d === pToday.expected, `${kToday.d} / ${pToday.d}`)
+ok('today_status() reports your own zone and day', kToday.s.timezone === 'Pacific/Kiritimati' && kToday.s.day === kToday.d && pToday.s.timezone === 'Pacific/Pago_Pago')
+ok('a post lands on its author\'s day and remembers the zone', kPost.day === kToday.d && kPost.tz === 'Pacific/Kiritimati', JSON.stringify(kPost))
+await db.query(`select set_my_timezone('Asia/Tokyo')`)
+ok('set_my_timezone() moves your day', (await one('select today_status() s')).s.timezone === 'Asia/Tokyo'
+  && (await one(`select up2_today() = (now() at time zone 'Asia/Tokyo')::date as same`)).same)
+ok('unknown time zones are rejected', await fails(`select set_my_timezone('Mars/Olympus')`) && await fails(`select set_my_timezone('FOO+5')`)
+  && await fails(`select set_my_timezone('')`) && await fails(`update profiles set timezone = 'Mars/Olympus' where id = $1`, [pago])
+  && (await one('select timezone from profiles where id = $1', [pago])).timezone === 'Asia/Tokyo')
+await db.query(`update profiles set timezone = 'Europe/London' where id = $1`, [kiri])
+ok('you cannot move someone else\'s time zone', (await admin('select timezone from profiles where id = $1', [kiri])).timezone === 'Pacific/Kiritimati')
+
+// Streaks, counted in the person's own zone.
+const sol = await signUp('sol', 'Asia/Tokyo')
+const backfill = (offset) => admin(`insert into posts (author_id, body, day) values ($1, $2, up2_today($1) - $3::int)`, [sol, words(110), offset])
+const streak = async () => (await one('select streak from profile_stats where id = $1', [sol])).streak
+await as(sol)
+ok('streak: 0 with no posts', await streak() === 0)
+for (const offset of [2, 3, 5]) await backfill(offset)
+ok('streak: 0 when the last post was two days ago', await streak() === 0)
+await backfill(1)
+ok('streak: not posted yet today, counts back from yesterday', await streak() === 3)
+await db.query('insert into posts (author_id, body) values ($1, $2)', [sol, words(110)])
+const solStatus = (await one('select today_status() s')).s
+ok('streak: posting today adds a day', await streak() === 4 && solStatus.streak === 4 && solStatus.has_posted)
+await backfill(4)
+ok('streak: filling the gap joins the runs', await streak() === 6)
+await db.query('delete from posts where author_id = $1 and day = up2_today()', [sol])
+ok('deleting your post frees the day', (await one('select today_status() s')).s.has_posted === false && await streak() === 5)
+await db.query('insert into posts (author_id, body) values ($1, $2)', [sol, words(110)])
+ok('and you can post again that day', await streak() === 6)
+await as(noor)
+ok('streak: 0 for someone whose posts you cannot read', await streak() === 0)
+
+// Suggestions for someone new.
+await as(bo)
+const picks = (await db.query('select id, username, follower_count, follow_state from suggested_people()')).rows
+const sorted = picks.every((r, i) => i === 0 || picks[i - 1].follower_count >= r.follower_count)
+ok('suggested_people(): up to 6, most followed first, nobody you follow or asked, and never you',
+  picks.length === 6 && sorted && picks[0].username === 'noor' && picks.every((r) => r.id !== bo && r.id !== ada && r.follow_state === 'none'),
+  picks.map((r) => `${r.username}:${r.follower_count}`).join(' '))
+await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [bo, noor])
+ok('someone you have asked drops out of the suggestions', (await follow(bo, noor)).status === 'pending'
+  && (await db.query('select id from suggested_people()')).rows.every((r) => r.id !== noor))
+
+// Deleting an account takes everything with it.
+await db.exec(`set role anon`)
+ok('delete_my_account() is for signed-in users only', await fails('select delete_my_account()'))
+await db.exec('set role authenticated')
+await as(sol)
+await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [sol, omar])
+await db.query('select delete_my_account()')
+const gone = await admin(`select (select count(*) from auth.users where id = $1)::int users, (select count(*) from profiles where id = $1)::int profiles,
+  (select count(*) from posts where author_id = $1)::int posts, (select count(*) from follows where follower_id = $1 or following_id = $1)::int follows,
+  (select count(*) from notifications where actor_id = $1 or recipient_id = $1)::int notifications`, [sol])
+ok('delete_my_account() removes the profile and its posts', Object.values(gone).every((n) => n === 0), JSON.stringify(gone))
+ok('and leaves everyone else alone', (await admin('select count(*)::int n from profiles')).n === 8 + 5 && (await admin('select count(*)::int n from posts where author_id = $1', [noor])).n === 5)
+await db.exec(`reset role; set request.jwt.claim.sub = ''`)
 
 await db.query(`insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'Noor@gmail.com', '{"full_name":"Other Noor"}')`)
 ok('new signup gets a unique username', (await one(`select count(*)::int n from profiles where username = 'noor1'`)).n === 1)
+const fresh = await one(`select is_private, timezone, onboarded_at from profiles where username = 'noor1'`)
+ok('new signup starts public, on the default zone, not onboarded', fresh.is_private === false && fresh.timezone === 'America/Toronto' && fresh.onboarded_at === null)
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll database checks passed')
 process.exit(failed ? 1 : 0)

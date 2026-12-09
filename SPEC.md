@@ -42,7 +42,7 @@ House rules for code:
 2. A first-run flow for new accounts.
 3. Account deletion, plus Privacy and Terms pages.
 4. Notifications (new follower, follow request, request approved, heart, comment).
-5. Per-person time zones. Your "today" follows the zone you are in; each post remembers where it was posted from.
+5. Per-person time zones. Your "today" follows the zone you are in; each post remembers the time zone it was posted in (shown as a zone name like EST, never a city).
 6. Posts are never editable. Delete is the only change allowed (already true: keep it that way, add no edit UI).
 7. Streaks: how many days in a row you have posted.
 8. Sharing: a link to a post or a profile, and an Instagram-story image of your own post.
@@ -117,7 +117,7 @@ Profile shape (everything that returns a person), additions in CAPS comments:
       followsMe,            // boolean, they follow me (accepted)
       canRead }             // isMe || followState === 'following'
 
-Post shape additions: `postedFrom` (string or null: the city part of the post's time zone, e.g. 'London', 'New York')
+Post shape additions: `postedFrom` (string or null: the SHORT NAME of the post's time zone at the moment it was posted, e.g. 'EST', 'GMT', 'GMT+1', from `Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' })`. Never a city or place name)
 and `author.isPrivate`. Notification shape:
 
     { id, kind, createdAt, read, actor: <profile>, postId: string|null, postExcerpt: string|null }   // excerpt: first ~60 chars of the post
@@ -206,8 +206,10 @@ time zone; who can see what; deletion; contact placeholder `hello@up2.example`).
 "Draft. Have this reviewed before launch." Link both from the sign-in screen (small footer line) and the avatar menu.
 
 Time zones and place: on load the app calls `api.setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)`.
-An opened post shows where it was written after the date: "Monday, December 7, from London". Cards do not show it.
-The profile editor shows one read-only line: "Your day runs on <City> time. It follows where you are."
+An opened post shows the time zone it was written in after the date: "Monday, December 7, EST" (`post.postedFrom`).
+No city or place name is shown anywhere. Cards do not show it.
+The profile editor shows one read-only line: "Your day runs on <long zone name>. It follows where you are."
+(long name from `Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'long' })`, e.g. "Eastern Standard Time").
 
 No editing: there is no edit control anywhere. The writing panel says, in small muted text under the box:
 "You can delete a post later, but not edit it."

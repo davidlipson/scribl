@@ -1,17 +1,27 @@
 // The real backend. Tables, views and functions are in supabase/migrations.
 import { createClient } from '@supabase/supabase-js'
 
-const toProfile = (r, meId) => r && ({
-  id: r.id, username: r.username, displayName: r.display_name, bio: r.bio || '', avatarUrl: r.avatar_url, colorMode: r.color_mode,
-  followerCount: r.follower_count ?? 0, followingCount: r.following_count ?? 0, postCount: r.post_count ?? 0,
-  followedByMe: !!r.followed_by_me, isMe: r.id === meId,
-})
-const toPost = (r, meId) => ({
-  id: r.id, day: r.day, body: r.body, createdAt: r.created_at,
-  author: { id: r.author_id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url, isMe: r.author_id === meId,
-    followedByMe: r.author_id !== meId }, // you can only see other people's posts if you follow them
-  heartCount: r.heart_count, commentCount: r.comment_count, heartedByMe: r.hearted_by_me,
-})
+// Every person the API returns is built here, from a profile_stats row.
+const toProfile = (r, meId) => {
+  if (!r) return null
+  const isMe = r.id === meId
+  const followState = ['requested', 'following'].includes(r.follow_state) ? r.follow_state : 'none'
+  return {
+    id: r.id, username: r.username, displayName: r.display_name, bio: r.bio || '', avatarUrl: r.avatar_url, colorMode: r.color_mode,
+    followerCount: r.follower_count ?? 0, followingCount: r.following_count ?? 0, postCount: r.post_count ?? 0, isMe,
+    isPrivate: !!r.is_private, timezone: r.timezone, onboarded: !!r.onboarded_at, streak: r.streak ?? 0,
+    followState, followedByMe: followState === 'following', followsMe: !!r.follows_me,
+    canRead: isMe || followState === 'following',
+  }
+}
+// The short name of a time zone on the day a post was written ('EST', 'GMT+1').
+const zoneName = (tz, createdAt) => {
+  if (!tz) return null
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(createdAt)).find((p) => p.type === 'timeZoneName')?.value ?? null
+  } catch { return null }
+}
+const isUuid = (s) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s || '')
 const check = ({ data, error, count }) => {
   if (error) {
     if (error.code === '23505' && /posts_author_id_day/.test(error.message)) throw new Error('You already posted today. Come back tomorrow.')
@@ -25,10 +35,30 @@ export function createSupabaseApi(url, key) {
   const sb = createClient(url, key)
   let meId = null
 
+  const stats = () => sb.from('profile_stats').select('*')
+  const myProfile = async () => toProfile(check(await stats().eq('id', meId).maybeSingle()), meId)
   const loadMe = async (session) => {
     meId = session?.user?.id || null
-    if (!meId) return null
-    return toProfile(check(await sb.from('profile_stats').select('*').eq('id', meId).maybeSingle()), meId)
+    return meId ? myProfile() : null
+  }
+  // The full profiles for a set of ids, as a function from id to profile.
+  const people = async (ids) => {
+    const unique = [...new Set(ids)]
+    const rows = unique.length ? check(await stats().in('id', unique)) : []
+    const byId = new Map(rows.map((r) => [r.id, toProfile(r, meId)]))
+    return (id) => byId.get(id) || null
+  }
+  const toPosts = async (rows) => {
+    const person = await people(rows.map((r) => r.author_id))
+    return rows.map((r) => ({
+      id: r.id, day: r.day, body: r.body, createdAt: r.created_at, postedFrom: zoneName(r.tz, r.created_at),
+      author: person(r.author_id),
+      heartCount: r.heart_count, commentCount: r.comment_count, heartedByMe: r.hearted_by_me,
+    }))
+  }
+  const toComments = async (rows) => {
+    const person = await people(rows.map((r) => r.author_id))
+    return rows.map((r) => ({ id: r.id, body: r.body, createdAt: r.created_at, author: person(r.author_id) }))
   }
   // Row level security only returns your own posts and posts by people you follow.
   const feed = ({ scope, username, author, day, month, query }) => {
@@ -52,6 +82,13 @@ export function createSupabaseApi(url, key) {
       return s
     }
   }
+  const saveProfile = async (fields, username) => {
+    const { error } = await sb.from('profiles').update(fields).eq('id', meId)
+    if (error?.code === '23505') throw new Error(`@${username} is taken.`)
+    if (error?.code === '23514') throw new Error('Handles are 2 to 20 lowercase letters or numbers, names up to 60 characters, bios up to 200.')
+    if (error) throw new Error(error.message)
+    return myProfile()
+  }
 
   return {
     providers: ['google', 'apple'],
@@ -66,25 +103,40 @@ export function createSupabaseApi(url, key) {
       check(await sb.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } }))
     },
     async signOut() { await sb.auth.signOut() },
+    // Everything of mine goes with the account. The session is only dropped on
+    // this device, because the server no longer knows it.
+    async deleteAccount() {
+      check(await sb.rpc('delete_my_account'))
+      await sb.auth.signOut({ scope: 'local' })
+    },
 
     async today() {
-      const s = check(await sb.rpc('today_status'))
-      return { day: s.day, hasPosted: s.has_posted }
+      const [status, me] = await Promise.all([sb.rpc('today_status'), sb.from('profile_stats').select('streak').eq('id', meId).maybeSingle()])
+      const s = check(status)
+      return { day: s.day, hasPosted: s.has_posted, timezone: s.timezone, streak: check(me)?.streak ?? 0 }
     },
+    async setTimezone(tz) { if (meId) check(await sb.rpc('set_my_timezone', { tz })) },
 
     async listPosts({ scope, username, author, day, month, query, page = 1, pageSize = 9 }) {
       const { data, count } = check(await feed({ scope, username, author, day, month, query })('*', { count: 'exact' })
         .order('day', { ascending: false }).order('created_at', { ascending: false })
         .range((page - 1) * pageSize, page * pageSize - 1))
-      return { posts: data.map((r) => toPost(r, meId)), total: count }
+      return { posts: await toPosts(data), total: count }
     },
     async postDays({ scope, username, from, to }) {
       const rows = check(await feed({ scope, username })('day').gte('day', from).lte('day', to))
       return [...new Set(rows.map((r) => r.day))]
     },
+    // Null when there is no such post or it is by someone I do not follow.
+    async getPost(postId) {
+      if (!isUuid(postId)) return null
+      const row = check(await sb.from('feed_posts').select('*').eq('id', postId).maybeSingle())
+      return row ? (await toPosts([row]))[0] : null
+    },
+    // The database sets the day and the time zone from my profile.
     async createPost({ body }) {
       const row = check(await sb.from('posts').insert({ author_id: meId, body: body.trim() }).select('id').single())
-      return toPost(check(await sb.from('feed_posts').select('*').eq('id', row.id).single()), meId)
+      return (await toPosts([check(await sb.from('feed_posts').select('*').eq('id', row.id).single())]))[0]
     },
 
     // Row level security only lets these remove your own rows. Deleting a
@@ -93,46 +145,47 @@ export function createSupabaseApi(url, key) {
     async deleteComment(commentId) { check(await sb.from('comments').delete().eq('id', commentId)) },
     async setHeart(postId, on) {
       check(on
-        ? await sb.from('hearts').upsert({ post_id: postId, user_id: meId })
+        ? await sb.from('hearts').upsert({ post_id: postId, user_id: meId }, { ignoreDuplicates: true })
         : await sb.from('hearts').delete().eq('post_id', postId).eq('user_id', meId))
     },
     async listComments(postId) {
-      const rows = check(await sb.from('comments')
-        .select('id, body, created_at, author:profiles(id, username, display_name, avatar_url)')
-        .eq('post_id', postId).order('created_at'))
-      return rows.map((r) => ({ id: r.id, body: r.body, createdAt: r.created_at, author: toProfile(r.author, meId) }))
+      return toComments(check(await sb.from('comments').select('id, body, created_at, author_id').eq('post_id', postId).order('created_at')))
     },
     async addComment(postId, body) {
-      const r = check(await sb.from('comments').insert({ post_id: postId, author_id: meId, body: body.trim() })
-        .select('id, body, created_at, author:profiles(id, username, display_name, avatar_url)').single())
-      return { id: r.id, body: r.body, createdAt: r.created_at, author: toProfile(r.author, meId) }
+      const row = check(await sb.from('comments').insert({ post_id: postId, author_id: meId, body: body.trim() })
+        .select('id, body, created_at, author_id').single())
+      return (await toComments([row]))[0]
     },
 
     // Anyone can be found by name or handle, whether or not you follow them.
     async searchPeople(query) {
       const q = query.replace(/[,()%*\\"]/g, ' ').trim()
       if (!q) return []
-      const rows = check(await sb.from('profile_stats').select('*').or(`display_name.ilike.%${q}%,username.ilike.%${q}%`).order('display_name').limit(6))
+      const rows = check(await stats().or(`display_name.ilike.%${q}%,username.ilike.%${q}%`).order('display_name').limit(6))
       return rows.map((r) => toProfile(r, meId))
     },
+    async suggestedPeople() {
+      return (check(await sb.rpc('suggested_people')) || []).map((r) => toProfile(r, meId))
+    },
     async getProfile(username) {
-      return toProfile(check(await sb.from('profile_stats').select('*').eq('username', username).maybeSingle()), meId)
+      return toProfile(check(await stats().eq('username', username).maybeSingle()), meId)
     },
     async listPeople(username, kind) {
       const target = check(await sb.from('profiles').select('id').eq('username', username).maybeSingle())
       if (!target) return []
       const [mine, theirs] = kind === 'followers' ? ['following_id', 'follower_id'] : ['follower_id', 'following_id']
-      const links = check(await sb.from('follows').select(theirs).eq(mine, target.id))
+      const links = check(await sb.from('follows').select(theirs).eq(mine, target.id).eq('status', 'accepted'))
       if (!links.length) return []
-      const rows = check(await sb.from('profile_stats').select('*').in('id', links.map((l) => l[theirs])).order('display_name'))
+      const rows = check(await stats().in('id', links.map((l) => l[theirs])).order('display_name'))
       return rows.map((r) => toProfile(r, meId))
     },
-    async updateProfile({ displayName, username, bio }) {
-      const { error } = await sb.from('profiles').update({ display_name: displayName.trim(), username, bio: bio.trim() }).eq('id', meId)
-      if (error?.code === '23505') throw new Error(`@${username} is taken.`)
-      if (error?.code === '23514') throw new Error('Handles are 2 to 20 lowercase letters or numbers, names up to 60 characters, bios up to 200.')
-      if (error) throw new Error(error.message)
-      return toProfile(check(await sb.from('profile_stats').select('*').eq('id', meId).single()), meId)
+    async updateProfile({ displayName, username, bio, isPrivate }) {
+      const fields = { display_name: displayName.trim(), username, bio: (bio ?? '').trim() }
+      if (isPrivate != null) fields.is_private = !!isPrivate
+      return saveProfile(fields, username)
+    },
+    async completeOnboarding({ displayName, username, isPrivate }) {
+      return saveProfile({ display_name: displayName.trim(), username, is_private: !!isPrivate, onboarded_at: new Date().toISOString() }, username)
     },
     // Drafts: one row per person, saved as they type. The database removes it on publish.
     async getDraft() {
@@ -146,10 +199,58 @@ export function createSupabaseApi(url, key) {
     },
     // The colour mode is part of the account, so it follows the person to any device.
     async setColorMode(mode) { check(await sb.from('profiles').update({ color_mode: mode }).eq('id', meId)) },
+
+    // The database decides whether a new follow is accepted at once or has to
+    // wait (private accounts), so the state is read back after writing.
     async setFollow(userId, on) {
-      check(on
-        ? await sb.from('follows').upsert({ follower_id: meId, following_id: userId })
-        : await sb.from('follows').delete().eq('follower_id', meId).eq('following_id', userId))
+      const mine = () => sb.from('follows')
+      if (!on) {
+        check(await mine().delete().eq('follower_id', meId).eq('following_id', userId))
+        return 'none'
+      }
+      const { error } = await mine().insert({ follower_id: meId, following_id: userId })
+      if (error && error.code !== '23505') throw new Error(error.message) // 23505: already following or already asked
+      const row = check(await mine().select('status').eq('follower_id', meId).eq('following_id', userId).maybeSingle())
+      return !row ? 'none' : row.status === 'pending' ? 'requested' : 'following'
+    },
+    async listRequests() {
+      const links = check(await sb.from('follows').select('follower_id').eq('following_id', meId).eq('status', 'pending')
+        .order('created_at', { ascending: false }))
+      const person = await people(links.map((l) => l.follower_id))
+      return links.map((l) => person(l.follower_id)).filter(Boolean)
+    },
+    async answerRequest(userId, accept) {
+      const mine = (q) => q.eq('follower_id', userId).eq('following_id', meId).eq('status', 'pending')
+      check(accept
+        ? await mine(sb.from('follows').update({ status: 'accepted' }))
+        : await mine(sb.from('follows').delete()))
+    },
+    async removeFollower(userId) {
+      check(await sb.from('follows').delete().eq('follower_id', userId).eq('following_id', meId))
+    },
+
+    // Notifications are written by the database when something happens.
+    async listNotifications() {
+      const rows = check(await sb.from('notifications').select('id, kind, created_at, read_at, actor_id, post_id')
+        .eq('recipient_id', meId).order('created_at', { ascending: false }).limit(30))
+      const postIds = [...new Set(rows.map((r) => r.post_id).filter(Boolean))]
+      const [person, posts] = await Promise.all([
+        people(rows.map((r) => r.actor_id)),
+        postIds.length ? sb.from('posts').select('id, body').in('id', postIds).then(check) : [],
+      ])
+      const bodies = new Map(posts.map((p) => [p.id, p.body.replace(/\s+/g, ' ').trim()]))
+      return rows.map((r) => {
+        const body = bodies.get(r.post_id)
+        return { id: r.id, kind: r.kind, createdAt: r.created_at, read: !!r.read_at, actor: person(r.actor_id), postId: r.post_id,
+          postExcerpt: body ? (body.length > 60 ? body.slice(0, 60).trimEnd() + '…' : body) : null }
+      })
+    },
+    async unreadCount() {
+      const { count } = check(await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_id', meId).is('read_at', null))
+      return count
+    },
+    async markNotificationsRead() {
+      check(await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('recipient_id', meId).is('read_at', null))
     },
   }
 }

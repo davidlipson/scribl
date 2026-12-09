@@ -1,7 +1,7 @@
 // Writes supabase/seed.sql from src/data/seed.js so demo mode and the
 // database start from the same sample data.  Run: npm run seed:sql
 import { writeFileSync } from 'node:fs'
-import { users, follows, posts, comments, seedHearted } from '../src/data/seed.js'
+import { users, follows, requests, posts, comments, seedHearted } from '../src/data/seed.js'
 
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`
 const postId = (i) => `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
@@ -21,18 +21,25 @@ for (const u of users) {
 values ('00000000-0000-0000-0000-000000000000', ${q(u.id)}, 'authenticated', 'authenticated', ${q(email)}, '', now(), '{"provider":"email","providers":["email"]}', ${q(JSON.stringify({ full_name: u.displayName }))}, now(), now(), '', '', '', '');
 insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
 values (gen_random_uuid(), ${q(u.id)}, ${q(u.id)}, ${q(JSON.stringify({ sub: u.id, email }))}, 'email', now(), now(), now());
-update public.profiles set username = ${q(u.username)}, display_name = ${q(u.displayName)}, bio = ${q(u.bio)} where id = ${q(u.id)};`)
+update public.profiles set username = ${q(u.username)}, display_name = ${q(u.displayName)}, bio = ${q(u.bio)}, timezone = ${q(u.timezone)}, is_private = ${u.isPrivate}, onboarded_at = now() where id = ${q(u.id)};`)
 }
 out.push('')
 
-out.push('-- Who follows whom')
-const followRows = Object.entries(follows).flatMap(([a, list]) => list.map((b) => `  (${q(byName[a].id)}, ${q(byName[b].id)})`))
-out.push(`insert into public.follows (follower_id, following_id) values\n${followRows.join(',\n')};\n`)
+// Seeds have no auth.uid(), so the status given here is kept as it is. The
+// inserts below fire the notification triggers, which gives sample notifications.
+out.push('-- Who follows whom, and who is still waiting to be approved')
+const followRows = [
+  ...Object.entries(follows).flatMap(([a, list]) => list.map((b) => [a, b, 'accepted'])),
+  ...requests.map(([a, b]) => [a, b, 'pending']),
+].map(([a, b, status]) => `  (${q(byName[a].id)}, ${q(byName[b].id)}, ${q(status)})`)
+out.push(`insert into public.follows (follower_id, following_id, status) values\n${followRows.join(',\n')};\n`)
 
-out.push('-- Posts')
+out.push("-- Posts. Days and times are in each author's own time zone.")
 posts.forEach((p, i) => {
-  out.push(`insert into public.posts (id, author_id, day, body, created_at)
-values (${q(postId(i))}, ${q(byName[p.author].id)}, public.up2_today() - ${p.offset}, ${q(p.body)}, ((public.up2_today() - ${p.offset})::text || ' ${p.time}')::timestamp at time zone 'America/Toronto');`)
+  const a = byName[p.author]
+  const day = `public.up2_today(${q(a.id)}) - ${p.offset}`
+  out.push(`insert into public.posts (id, author_id, day, tz, body, created_at)
+values (${q(postId(i))}, ${q(a.id)}, ${day}, ${q(a.timezone)}, ${q(p.body)}, ((${day})::text || ' ${p.time}')::timestamp at time zone ${q(a.timezone)});`)
 })
 out.push('')
 
@@ -47,5 +54,18 @@ out.push('-- Comments')
 const commentRows = comments.map(([i, who, text], n) => `  (${q(postId(i))}, ${q(byName[who].id)}, ${q(text)}, now() - interval '${(comments.length - n) * 7} minutes')`)
 out.push(`insert into public.comments (post_id, author_id, body, created_at) values\n${commentRows.join(',\n')};\n`)
 
+// The triggers stamp every notification with the same moment. Spread them
+// out, and leave each person's three most recent unread.
+out.push('-- Sample notifications: space them out and mark the older ones read')
+out.push(`with n as (
+  select id, row_number() over (partition by recipient_id order by kind in ('heart', 'comment') desc, post_id desc nulls last, actor_id) as rn
+  from public.notifications
+)
+update public.notifications x
+set created_at = now() - n.rn * interval '47 minutes',
+    read_at = case when n.rn > 3 then now() - n.rn * interval '40 minutes' end
+from n where n.id = x.id;
+`)
+
 writeFileSync(new URL('../supabase/seed.sql', import.meta.url), out.join('\n'))
-console.log(`seed.sql: ${users.length} users, ${posts.length} posts, ${heartRows.length} hearts, ${comments.length} comments`)
+console.log(`seed.sql: ${users.length} users, ${followRows.length} follows (${requests.length} pending), ${posts.length} posts, ${heartRows.length} hearts, ${comments.length} comments`)

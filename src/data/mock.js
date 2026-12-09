@@ -1,51 +1,114 @@
 // Demo mode: the same API as supabase.js, backed by sample data in memory.
-// Nothing is saved; a reload starts over.
+// Nothing is saved; a reload starts over. It enforces the rules the database
+// does (who can read what, follow requests, notifications, time zones).
 import * as seed from './seed.js'
-import { localDay, addDays, countWords, MIN_WORDS, MAX_WORDS } from '../lib/util.js'
+import { addDays, countWords, MIN_WORDS, MAX_WORDS } from '../lib/util.js'
+
+// The date right now in a time zone, as 'YYYY-MM-DD'.
+const dayIn = (timeZone, date = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
+const knownZone = (tz) => { try { dayIn(tz); return typeof tz === 'string' && !!tz } catch { return false } }
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Toronto'
+// The short name of a time zone on the day a post was written ('EST', 'GMT+1').
+const zoneName = (tz, createdAt) => {
+  if (!tz) return null
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(createdAt)).find((p) => p.type === 'timeZoneName')?.value ?? null
+  } catch { return null }
+}
+const HOUR = 3600000
 
 export function createMockApi() {
-  const today = localDay()
-  const users = seed.users.map((u) => ({ ...u, avatarUrl: null }))
+  const users = seed.users.map((u) => ({ ...u, avatarUrl: null, colorMode: u.colorMode || 'default', onboarded: true }))
   const byName = Object.fromEntries(users.map((u) => [u.username, u]))
   const byId = Object.fromEntries(users.map((u) => [u.id, u]))
+  const noorId = users[0].id
 
-  const posts = seed.posts.map((p, i) => {
-    const day = addDays(today, -p.offset)
-    return { id: `p${i + 1}`, authorId: byName[p.author].id, day, createdAt: `${day}T${p.time}:00`, body: p.body }
+  const posts = seed.posts.map((p, i) => ({
+    id: `p${i + 1}`, authorId: byName[p.author].id, body: p.body, tz: byName[p.author].timezone, offset: p.offset, time: p.time,
+  }))
+  // Sample posts are dated back from Noor's today, so her feed starts at "Today".
+  const placeSamplePosts = (today) => {
+    for (const p of posts) if (p.offset != null) { p.day = addDays(today, -p.offset); p.createdAt = `${p.day}T${p.time}:00` }
+  }
+  placeSamplePosts(dayIn(users[0].timezone))
+
+  // 'follower>followed' -> { status: 'pending' | 'accepted', createdAt }
+  const follows = new Map()
+  const startedAt = Date.now()
+  Object.entries(seed.follows).forEach(([a, list]) => list.forEach((b) => {
+    follows.set(`${byName[a].id}>${byName[b].id}`, { status: 'accepted', createdAt: startedAt - (30 * 24 - follows.size) * HOUR })
+  }))
+  seed.requests.forEach(([a, b], n) => {
+    follows.set(`${byName[a].id}>${byName[b].id}`, { status: 'pending', createdAt: startedAt - (2 + n) * HOUR })
   })
-  const follows = new Set(Object.entries(seed.follows).flatMap(([a, list]) => list.map((b) => `${byName[a].id}>${byName[b].id}`)))
   const hearts = new Set()
   seed.posts.forEach((p, i) => users.forEach((u, j) => {
     if (u.username !== p.author && seed.seedHearted(i, j)) hearts.add(`p${i + 1}|${u.id}`)
   }))
   const comments = seed.comments.map(([i, who, body], n) => ({
     id: `c${n + 1}`, postId: `p${i + 1}`, authorId: byName[who].id, body,
-    createdAt: new Date(Date.now() - (seed.comments.length - n) * 7 * 60000).toISOString(),
+    createdAt: new Date(startedAt - (seed.comments.length - n) * 7 * 60000).toISOString(),
   }))
+  const notifications = []
 
   const drafts = {}
+  const fresh = {} // sign-in provider -> id of the new account made for it
   let nextId = 1000 // ids for things made in this session (deleting must not free up an id)
-  let meId = users[0].id
+  let meId = noorId
+  let wroteHere = false
   const listeners = new Set()
   const wait = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 90))
+  const announce = (user) => listeners.forEach((cb) => cb(user))
+  const drop = (list, test) => { for (let n = list.length - 1; n >= 0; n--) if (test(list[n])) list.splice(n, 1) }
 
-  const count = (set, test) => { let n = 0; for (const k of set) if (test(k)) n++; return n }
-  const profile = (u) => u && ({
-    id: u.id, username: u.username, displayName: u.displayName, bio: u.bio, avatarUrl: u.avatarUrl, colorMode: u.colorMode,
-    followerCount: count(follows, (k) => k.endsWith('>' + u.id)),
-    followingCount: count(follows, (k) => k.startsWith(u.id + '>')),
-    postCount: posts.filter((p) => p.authorId === u.id).length,
-    followedByMe: follows.has(`${meId}>${u.id}`),
-    isMe: u.id === meId,
-  })
-  const shape = (p) => {
+  // ---- who follows whom, and who can read what
+
+  const accepted = (a, b) => follows.get(`${a}>${b}`)?.status === 'accepted'
+  const followState = (id) => {
+    const link = meId && follows.get(`${meId}>${id}`)
+    return !link ? 'none' : link.status === 'pending' ? 'requested' : 'following'
+  }
+  // You only ever see your own posts and posts by people you follow (once they have accepted).
+  const readable = (authorId) => !!meId && (authorId === meId || accepted(meId, authorId))
+  const countLinks = (test) => { let n = 0; for (const [k, v] of follows) if (v.status === 'accepted' && test(k)) n++; return n }
+  const streakOf = (u) => {
+    const days = new Set(posts.filter((p) => p.authorId === u.id).map((p) => p.day))
+    let day = dayIn(u.timezone)
+    if (!days.has(day)) day = addDays(day, -1) // today's post may still be to come
+    let n = 0
+    while (days.has(day)) { n++; day = addDays(day, -1) }
+    return n
+  }
+
+  // Every person the API returns is built here.
+  const profile = (u) => {
+    if (!u) return null
+    const isMe = u.id === meId
+    const state = followState(u.id)
+    const canRead = isMe || state === 'following'
     return {
-      id: p.id, day: p.day, body: p.body, createdAt: p.createdAt,
-      author: profile(byId[p.authorId]),
-      heartCount: count(hearts, (k) => k.startsWith(p.id + '|')),
-      commentCount: comments.filter((c) => c.postId === p.id).length,
-      heartedByMe: hearts.has(`${p.id}|${meId}`),
+      id: u.id, username: u.username, displayName: u.displayName, bio: u.bio, avatarUrl: u.avatarUrl, colorMode: u.colorMode,
+      followerCount: countLinks((k) => k.endsWith('>' + u.id)),
+      followingCount: countLinks((k) => k.startsWith(u.id + '>')),
+      // Like the database: what you cannot read you cannot count either.
+      postCount: canRead ? posts.filter((p) => p.authorId === u.id).length : 0,
+      isMe, isPrivate: u.isPrivate, timezone: u.timezone, onboarded: u.onboarded,
+      streak: canRead ? streakOf(u) : 0,
+      followState: state, followedByMe: state === 'following', followsMe: !!meId && accepted(u.id, meId), canRead,
     }
+  }
+  const shape = (p) => ({
+    id: p.id, day: p.day, body: p.body, createdAt: p.createdAt, postedFrom: zoneName(p.tz, p.createdAt),
+    author: profile(byId[p.authorId]),
+    heartCount: [...hearts].filter((k) => k.startsWith(p.id + '|')).length,
+    commentCount: comments.filter((c) => c.postId === p.id).length,
+    heartedByMe: hearts.has(`${p.id}|${meId}`),
+  })
+  const shapeComment = (c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: profile(byId[c.authorId]) })
+  const readablePost = (postId) => {
+    const p = posts.find((x) => x.id === postId)
+    return p && readable(p.authorId) ? p : null
   }
   const select = ({ scope, username, author, day, month, query }) => posts
     .filter((p) => {
@@ -58,21 +121,123 @@ export function createMockApi() {
         if (!fields.some((s) => s.toLowerCase().includes(query.toLowerCase()))) return false
       }
       if (day && p.day !== day) return false
-      // You only ever see your own posts and posts by people you follow.
-      if (p.authorId !== meId && !follows.has(`${meId}>${p.authorId}`)) return false
+      if (!readable(p.authorId)) return false
       return scope === 'user' ? byId[p.authorId].username === username : true
     })
     .sort((a, b) => (a.day === b.day ? b.createdAt.localeCompare(a.createdAt) : b.day.localeCompare(a.day)))
+
+  // ---- notifications: never for something you did to yourself
+
+  const notify = (recipientId, kind, postId = null, actorId = meId, at = Date.now()) => {
+    if (recipientId === actorId) return
+    notifications.push({ id: `n${++nextId}`, recipientId, actorId, kind, postId, createdAt: new Date(at).toISOString(), read: false })
+  }
+  const dropRequestNote = (followerId, followedId) =>
+    drop(notifications, (n) => n.kind === 'follow_request' && n.actorId === followerId && n.recipientId === followedId)
+  const accept = (followerId, followedId) => {
+    follows.get(`${followerId}>${followedId}`).status = 'accepted'
+    dropRequestNote(followerId, followedId)
+    notify(followerId, 'request_accepted', null, followedId)
+  }
+  const unlink = (followerId, followedId) => {
+    follows.delete(`${followerId}>${followedId}`)
+    dropRequestNote(followerId, followedId)
+  }
+  const removePost = (postId) => {
+    drop(posts, (p) => p.id === postId)
+    for (const k of [...hearts]) if (k.startsWith(postId + '|')) hearts.delete(k)
+    drop(comments, (c) => c.postId === postId)
+    drop(notifications, (n) => n.postId === postId)
+  }
+
+  // Noor's sample notifications, newest first: what others did on her posts,
+  // Omar's request, then the people who follow her. The first three are unread.
+  const seedNotifications = () => {
+    const onPosts = posts.filter((p) => p.authorId === noorId).sort((a, b) => a.offset - b.offset).flatMap((p) => [
+      ...[...hearts].map((k) => k.split('|')).filter(([id, who]) => id === p.id && accepted(who, noorId)).slice(0, 2).map(([, who]) => ['heart', who, p.id]),
+      ...comments.filter((c) => c.postId === p.id).map((c) => ['comment', c.authorId, p.id]),
+    ])
+    const asked = [...follows].filter(([k, v]) => v.status === 'pending' && k.endsWith('>' + noorId)).map(([k]) => ['follow_request', k.split('>')[0], null])
+    const followers = [...follows].filter(([k, v]) => v.status === 'accepted' && k.endsWith('>' + noorId)).map(([k]) => ['follow', k.split('>')[0], null])
+    const recent = [0.4, 2, 5]
+    ;[...onPosts.slice(0, 1), ...asked, ...onPosts.slice(1), ...followers].forEach(([kind, actorId, postId], i) => {
+      notify(noorId, kind, postId, actorId, startedAt - (recent[i] ?? 9 + (i - 3) * 5) * HOUR)
+      notifications[notifications.length - 1].read = i >= 3
+    })
+  }
+  seedNotifications()
+
+  // ---- accounts
+
+  const newAccount = (provider) => {
+    if (byId[fresh[provider]]) return byId[fresh[provider]]
+    let username = 'newwriter'
+    for (let n = 2; byName[username]; n++) username = `newwriter${n}`
+    const u = { id: `u${++nextId}`, username, displayName: 'New Writer', bio: '', avatarUrl: null, colorMode: 'default',
+      timezone: browserZone(), isPrivate: false, onboarded: false }
+    users.push(u); byName[username] = u; byId[u.id] = u
+    fresh[provider] = u.id
+    return u
+  }
+  const saveProfile = ({ displayName, username, bio, isPrivate }, extra) => {
+    const me = byId[meId]
+    if (!/^[a-z0-9]{2,20}$/.test(username)) throw new Error('Handles are 2 to 20 lowercase letters or numbers.')
+    if (username !== me.username && byName[username]) throw new Error(`@${username} is taken.`)
+    if (!displayName.trim()) throw new Error('Add a name.')
+    delete byName[me.username]
+    Object.assign(me, { displayName: displayName.trim(), username }, extra)
+    if (bio != null) me.bio = bio.trim()
+    byName[username] = me
+    if (isPrivate != null) {
+      const opened = me.isPrivate && !isPrivate
+      me.isPrivate = !!isPrivate
+      // Going public lets in everyone who was waiting.
+      if (opened) for (const [k, v] of [...follows]) if (v.status === 'pending' && k.endsWith('>' + me.id)) accept(k.split('>')[0], me.id)
+    }
+    const updated = profile(me)
+    announce(updated)
+    return updated
+  }
 
   return {
     providers: ['google', 'apple'],
 
     getUser: () => wait(meId ? profile(byId[meId]) : null),
     onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb) },
-    async signIn() { meId = users[0].id; listeners.forEach((cb) => cb(profile(byId[meId]))) },
-    async signOut() { meId = null; listeners.forEach((cb) => cb(null)) },
+    // Google is Noor, who has been here a while. Apple is someone brand new.
+    async signIn(provider) {
+      meId = (provider !== 'apple' && byId[noorId] ? byId[noorId] : newAccount(provider)).id
+      announce(profile(byId[meId]))
+    },
+    async signOut() { meId = null; announce(null) },
+    async deleteAccount() {
+      const id = meId
+      for (const p of posts.filter((x) => x.authorId === id)) removePost(p.id)
+      for (const k of [...follows.keys()]) if (k.split('>').includes(id)) follows.delete(k)
+      for (const k of [...hearts]) if (k.endsWith('|' + id)) hearts.delete(k)
+      drop(comments, (c) => c.authorId === id)
+      drop(notifications, (n) => n.recipientId === id || n.actorId === id)
+      delete drafts[id]
+      delete byName[byId[id].username]
+      delete byId[id]
+      drop(users, (u) => u.id === id)
+      meId = null
+      announce(null)
+    },
 
-    today: () => wait({ day: today, hasPosted: posts.some((p) => p.authorId === meId && p.day === today) }),
+    today() {
+      const me = byId[meId]
+      const day = dayIn(me.timezone)
+      return wait({ day, hasPosted: posts.some((p) => p.authorId === meId && p.day === day), timezone: me.timezone, streak: streakOf(me) })
+    },
+    async setTimezone(tz) {
+      const me = byId[meId]
+      if (!me) return
+      if (!knownZone(tz)) throw new Error('That time zone is not one we know.')
+      me.timezone = tz
+      // Keep the sample feed starting at Noor's "Today" wherever the demo is opened.
+      if (meId === noorId && !wroteHere) placeSamplePosts(dayIn(tz))
+    },
 
     listPosts({ scope, username, author, day, month, query, page = 1, pageSize = 9 }) {
       const all = select({ scope, username, author, day, month, query })
@@ -81,34 +246,47 @@ export function createMockApi() {
     postDays({ scope, username, from, to }) {
       return wait([...new Set(select({ scope, username }).filter((p) => p.day >= from && p.day <= to).map((p) => p.day))])
     },
+    getPost(postId) {
+      const p = readablePost(postId)
+      return wait(p ? shape(p) : null)
+    },
     async createPost({ body }) {
+      const me = byId[meId]
+      const day = dayIn(me.timezone)
       const n = countWords(body)
       if (n < MIN_WORDS || n > MAX_WORDS) throw new Error(`Posts are ${MIN_WORDS} to ${MAX_WORDS} words. This one is ${n}.`)
-      if (posts.some((p) => p.authorId === meId && p.day === today)) throw new Error('You already posted today. Come back tomorrow.')
-      const post = { id: `p${++nextId}`, authorId: meId, day: today, createdAt: new Date().toISOString(), body: body.trim() }
+      if (posts.some((p) => p.authorId === meId && p.day === day)) throw new Error('You already posted today. Come back tomorrow.')
+      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.trim() }
       posts.push(post)
+      wroteHere = true
       delete drafts[meId]
       return wait(shape(post))
     },
 
     async deletePost(postId) {
-      const i = posts.findIndex((p) => p.id === postId && p.authorId === meId)
-      if (i < 0) throw new Error('You can only delete your own posts.')
-      posts.splice(i, 1)
-      for (const k of [...hearts]) if (k.startsWith(postId + '|')) hearts.delete(k)
-      for (let n = comments.length - 1; n >= 0; n--) if (comments[n].postId === postId) comments.splice(n, 1)
+      if (!posts.some((p) => p.id === postId && p.authorId === meId)) throw new Error('You can only delete your own posts.')
+      removePost(postId)
     },
     async deleteComment(commentId) {
       const i = comments.findIndex((c) => c.id === commentId && c.authorId === meId)
       if (i < 0) throw new Error('You can only delete your own comments.')
       comments.splice(i, 1)
     },
-    async setHeart(postId, on) { const k = `${postId}|${meId}`; on ? hearts.add(k) : hearts.delete(k) },
-    listComments: (postId) => wait(comments.filter((c) => c.postId === postId).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: profile(byId[c.authorId]) }))),
+    async setHeart(postId, on) {
+      const p = readablePost(postId)
+      if (!p) throw new Error('Follow this person to heart their posts.')
+      const k = `${postId}|${meId}`
+      if (on && !hearts.has(k)) notify(p.authorId, 'heart', postId)
+      on ? hearts.add(k) : hearts.delete(k)
+    },
+    listComments: (postId) => wait(readablePost(postId) ? comments.filter((c) => c.postId === postId).map(shapeComment) : []),
     async addComment(postId, body) {
+      const p = readablePost(postId)
+      if (!p) throw new Error('Follow this person to comment on their posts.')
       const c = { id: `c${++nextId}`, postId, authorId: meId, body: body.trim(), createdAt: new Date().toISOString() }
       comments.push(c)
-      return { id: c.id, body: c.body, createdAt: c.createdAt, author: profile(byId[meId]) }
+      notify(p.authorId, 'comment', postId)
+      return shapeComment(c)
     },
 
     // Anyone can be found by name or handle, whether or not you follow them.
@@ -117,29 +295,59 @@ export function createMockApi() {
       if (!q) return wait([])
       return wait(users.filter((u) => u.displayName.toLowerCase().includes(q) || u.username.includes(q)).slice(0, 6).map(profile))
     },
-    getProfile: (username) => wait(profile(byName[username]) || null),
+    suggestedPeople() {
+      return wait(users.filter((u) => u.id !== meId && !follows.has(`${meId}>${u.id}`)).map(profile)
+        .sort((a, b) => b.followerCount - a.followerCount).slice(0, 6))
+    },
+    getProfile: (username) => wait(profile(byName[username])),
     listPeople(username, kind) {
       const u = byName[username]
       if (!u) return wait([])
-      const ids = [...follows].map((k) => k.split('>')).filter(([a, b]) => (kind === 'followers' ? b === u.id : a === u.id)).map(([a, b]) => (kind === 'followers' ? a : b))
+      const ids = [...follows].filter(([, v]) => v.status === 'accepted').map(([k]) => k.split('>'))
+        .filter(([a, b]) => (kind === 'followers' ? b === u.id : a === u.id)).map(([a, b]) => (kind === 'followers' ? a : b))
       return wait(ids.map((id) => profile(byId[id])))
     },
-    async updateProfile({ displayName, username, bio }) {
-      const me = byId[meId]
-      if (!/^[a-z0-9]{2,20}$/.test(username)) throw new Error('Handles are 2 to 20 lowercase letters or numbers.')
-      if (username !== me.username && byName[username]) throw new Error(`@${username} is taken.`)
-      if (!displayName.trim()) throw new Error('Add a name.')
-      delete byName[me.username]
-      Object.assign(me, { displayName: displayName.trim(), username, bio: bio.trim() })
-      byName[username] = me
-      const updated = profile(me)
-      listeners.forEach((cb) => cb(updated))
-      return updated
+    async updateProfile({ displayName, username, bio, isPrivate }) {
+      return saveProfile({ displayName, username, bio: bio ?? '', isPrivate })
+    },
+    async completeOnboarding({ displayName, username, isPrivate }) {
+      return saveProfile({ displayName, username, isPrivate: !!isPrivate }, { onboarded: true })
     },
     // Drafts: one per person, saved as they type, gone once they publish.
     getDraft: () => wait(drafts[meId] || ''),
     async saveDraft(body) { if (body.trim()) drafts[meId] = body; else delete drafts[meId] },
     async setColorMode(mode) { byId[meId].colorMode = mode },
-    async setFollow(userId, on) { const k = `${meId}>${userId}`; on ? follows.add(k) : follows.delete(k) },
+
+    // Following a private account asks first; it counts once they approve.
+    async setFollow(userId, on) {
+      const them = byId[userId]
+      if (!on || !them) { unlink(meId, userId); return 'none' }
+      if (userId === meId) throw new Error('You cannot follow yourself.')
+      if (!follows.has(`${meId}>${userId}`)) {
+        follows.set(`${meId}>${userId}`, { status: them.isPrivate ? 'pending' : 'accepted', createdAt: Date.now() })
+        notify(userId, them.isPrivate ? 'follow_request' : 'follow')
+      }
+      return followState(userId)
+    },
+    listRequests() {
+      return wait([...follows].filter(([k, v]) => v.status === 'pending' && k.endsWith('>' + meId))
+        .sort((a, b) => b[1].createdAt - a[1].createdAt).map(([k]) => profile(byId[k.split('>')[0]])))
+    },
+    async answerRequest(userId, yes) {
+      if (follows.get(`${userId}>${meId}`)?.status !== 'pending') return
+      yes ? accept(userId, meId) : unlink(userId, meId)
+    },
+    async removeFollower(userId) { unlink(userId, meId) },
+
+    listNotifications() {
+      return wait(notifications.filter((n) => n.recipientId === meId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30).map((n) => {
+          const body = n.postId && posts.find((p) => p.id === n.postId)?.body.replace(/\s+/g, ' ')
+          return { id: n.id, kind: n.kind, createdAt: n.createdAt, read: n.read, actor: profile(byId[n.actorId]), postId: n.postId,
+            postExcerpt: body ? (body.length > 60 ? body.slice(0, 60).trimEnd() + '…' : body) : null }
+        }))
+    },
+    unreadCount: () => wait(notifications.filter((n) => n.recipientId === meId && !n.read).length),
+    async markNotificationsRead() { for (const n of notifications) if (n.recipientId === meId) n.read = true },
   }
 }
