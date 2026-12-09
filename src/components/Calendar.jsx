@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../data/index.js'
-import { formatDay, formatMonth, monthGrid } from '../lib/util.js'
+import { formatDay, formatMonth, monthGrid, swipeHandlers } from '../lib/util.js'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
 // Month calendar. Days with posts carry a dot; future days are disabled.
+// On a touch screen, swiping sideways moves a month back or on.
 export function Calendar({ scope, username, today, day, onPick, version }) {
   const [view, setView] = useState(() => { const [y, m] = (day || today).split('-').map(Number); return { y, m: m - 1 } })
   const [marked, setMarked] = useState(new Set())
@@ -18,12 +19,15 @@ export function Calendar({ scope, username, today, day, onPick, version }) {
     return () => { live = false }
   }, [scope, username, first, last, version])
 
-  const step = (n) => setView(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
+  const [from, setFrom] = useState(0) // which side the month now showing came in from
+  const step = (n) => { setFrom(n); setView(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } }) }
   const title = new Date(view.y, view.m, 1).toLocaleDateString('en', { month: 'long', year: 'numeric' })
   const atCurrentMonth = last >= today
+  const stepRef = useRef(); stepRef.current = (n) => { if (n < 0 || !atCurrentMonth) step(n) }
+  const swipe = useMemo(() => swipeHandlers((n) => stepRef.current(n)), [])
 
   return (
-    <div className="calendar">
+    <div className="calendar" {...swipe}>
       <div className="calendar-head">
         <strong>{title}</strong>
         <span>
@@ -31,7 +35,7 @@ export function Calendar({ scope, username, today, day, onPick, version }) {
           <button className="icon-btn" onClick={() => step(1)} disabled={atCurrentMonth} aria-label="Next month">›</button>
         </span>
       </div>
-      <div className="calendar-grid" role="grid" aria-label={title}>
+      <div className={`calendar-grid${from ? (from > 0 ? ' from-next' : ' from-prev') : ''}`} key={title} role="grid" aria-label={title}>
         {WEEKDAYS.map((w, i) => <span key={i} className="calendar-weekday" aria-hidden="true">{w}</span>)}
         {cells.map((d, i) => d ? (
           <button
@@ -55,6 +59,11 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 // carry a dot; months that have not happened yet are disabled.
 export function MonthPicker({ scope, username, today, month, onPick, version }) {
   const [year, setYear] = useState(() => Number((month || today).slice(0, 4)))
+  const [from, setFrom] = useState(0)
+  const lastYear = Number(today.slice(0, 4))
+  const stepRef = useRef(); stepRef.current = (n) => { if (n < 0 || year < lastYear) { setFrom(n); setYear((y) => y + n) } }
+  const step = (n) => stepRef.current(n)
+  const swipe = useMemo(() => swipeHandlers((n) => stepRef.current(n)), [])
   const [marked, setMarked] = useState(new Set())
   const thisMonth = today.slice(0, 7)
 
@@ -66,15 +75,15 @@ export function MonthPicker({ scope, username, today, month, onPick, version }) 
   }, [scope, username, year, version])
 
   return (
-    <div className="calendar">
+    <div className="calendar" {...swipe}>
       <div className="calendar-head">
         <strong>{year}</strong>
         <span>
-          <button className="icon-btn" onClick={() => setYear((y) => y - 1)} aria-label="Previous year">‹</button>
-          <button className="icon-btn" onClick={() => setYear((y) => y + 1)} disabled={year >= Number(thisMonth.slice(0, 4))} aria-label="Next year">›</button>
+          <button className="icon-btn" onClick={() => step(-1)} aria-label="Previous year">‹</button>
+          <button className="icon-btn" onClick={() => step(1)} disabled={year >= Number(thisMonth.slice(0, 4))} aria-label="Next year">›</button>
         </span>
       </div>
-      <div className="month-grid">
+      <div className={`month-grid${from ? (from > 0 ? ' from-next' : ' from-prev') : ''}`} key={year}>
         {MONTHS.map((name, i) => {
           const m = `${year}-${String(i + 1).padStart(2, '0')}`
           return (

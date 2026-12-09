@@ -231,7 +231,8 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
   if (!posts) return <div className="grid-loading" aria-busy="true" />
   if (!posts.length) return <p className="empty">{query || author ? 'No posts match that search.' : day || month ? emptyDayHint || 'Nobody you follow posted on this day.' : emptyHint || 'No posts yet.'}</p>
 
-  const open = posts.find((p) => p.id === openId)
+  const openIndex = posts.findIndex((p) => p.id === openId)
+  const open = posts[openIndex]
 
   return (
     <>
@@ -255,7 +256,16 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
       }}>
         {open && (
           <PostModal
-            key={open.id} post={open} today={today} focusComment={toComment} mine={scope !== 'user' && open.author.isMe}
+            // One modal for the whole time a post is open: swiping (on a phone) swaps the post inside it.
+            key="open-post" post={open} today={today} focusComment={toComment} mine={scope !== 'user' && open.author.isMe}
+            hasPrev={openIndex > 0} hasNext={openIndex < posts.length - 1}
+            onStep={(dir) => {
+              const next = posts[openIndex + dir]
+              if (!next) return
+              setToComment(false); setOpenId(next.id)
+              // Nearly at the end of what is loaded: fetch the next page so swiping can carry on.
+              if (dir > 0 && openIndex + dir >= posts.length - 2 && hasMore && !busy) load(loadedPages.current + 1)
+            }}
             onClose={() => setOpenId(null)}
             onFollowChange={() => { stale.current = true }} onHeart={heart}
             onCommented={(id, delta) => patch(id, (p) => ({ commentCount: p.commentCount + delta }))}

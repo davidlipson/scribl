@@ -81,3 +81,20 @@ export function usePhone() {
   }, [])
   return phone
 }
+
+// Touch handlers for a sideways swipe: `onSwipe(1)` for a swipe to the left
+// (onwards), `onSwipe(-1)` for a swipe to the right (back). Mostly-vertical
+// movement is ignored so scrolling still works.
+export function swipeHandlers(onSwipe) {
+  let from = null
+  return {
+    onTouchStart: (e) => { const t = e.touches[0]; from = { x: t.clientX, y: t.clientY } },
+    onTouchEnd: (e) => {
+      if (!from) return
+      const t = e.changedTouches[0]
+      const dx = t.clientX - from.x, dy = t.clientY - from.y
+      from = null
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? 1 : -1)
+    },
+  }
+}

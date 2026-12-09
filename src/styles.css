@@ -443,14 +443,22 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 /* Phone: two cards stacked. The post scrolls; the heart and comment box sit in
    a second card pinned underneath. */
 .modal-layer.is-phone { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 10px; padding: 12px 10px; }
-.is-phone .modal { width: 100%; max-height: none; flex: 0 1 auto; min-height: 0; }
+/* the sideways-swipe wrapper: invisible to layout except on a phone */
+.modal-swipe { display: contents; }
+.is-phone .modal-swipe { position: relative; display: flex; flex: 0 1 auto; min-height: 0; touch-action: pan-y; }
+.is-phone .modal { width: 100%; max-height: none; flex: 1 1 auto; min-height: 0; }
 .modal-bar { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; border-radius: 24px; }
 .modal-bar .heart-btn { flex: none; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 8px 14px; margin: 0; }
 .modal-bar .heart-btn.is-on { box-shadow: 0 0 0 1px var(--heart); }
 .modal-bar .comment-form { flex: 1; min-width: 0; margin-top: 0; }
+/* While you are writing a comment, the box takes the whole bar and the heart tucks away. */
+.modal-bar .heart-btn { max-width: 140px; transition: max-width 0.22s ease, padding 0.22s ease, margin 0.22s ease, opacity 0.15s ease; }
+.modal-bar:has(.comment-form:focus-within) .heart-btn { max-width: 0; padding-inline: 0; margin-right: -10px; opacity: 0; overflow: hidden; box-shadow: none; pointer-events: none; }
 .modal-bar .comment-form .btn { padding: 8px 14px; }
 .modal-scroll { overflow-y: auto; padding: clamp(24px, 5vw, 48px); display: grid; gap: 22px; width: 100%; align-content: start; }
-.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+/* the close button sits on the same line as the author's name */
+.modal-close { flex: none; margin: -5px -8px 0 0; }
 .post-body { font-size: 1.0625rem; line-height: 1.75; display: grid; gap: 1.1em; max-width: 62ch; color: color-mix(in srgb, var(--ink) 86%, transparent); }
 .modal-actions { padding-top: 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 /* Delete: quiet until pressed once, then it asks before doing it. */
@@ -533,3 +541,17 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .btn-provider:hover:not(:disabled) { background: var(--quiet-hover); box-shadow: var(--shadow-2), inset 0 0 0 1px var(--quiet-hover-edge); }
 .auth-demo { font-size: 0.875rem; color: var(--muted); }
 
+
+/* Calendar: the month (or year) you move to slides in from the side it came from. */
+.calendar { touch-action: pan-y; overflow: hidden; }
+@keyframes cal-from-next { from { opacity: 0; transform: translateX(28px); } }
+@keyframes cal-from-prev { from { opacity: 0; transform: translateX(-28px); } }
+.from-next { animation: cal-from-next 0.22s ease-out; }
+.from-prev { animation: cal-from-prev 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .from-next, .from-prev { animation: none; } }
+/* Phone: the avatar sits on its own line above the name, both on the left edge. */
+@media (max-width: 560px) {
+  .profile-head { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 14px; }
+  .profile-head > .profile-id, .profile-head > .profile-form { flex: none; width: 100%; min-width: 0; }
+  .profile-stats { gap: 4px 18px; }
+}
