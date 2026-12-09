@@ -22,11 +22,11 @@ function useSwing(x) {
   const far = (v) => Math.min(1, Math.abs(v) / offstage())
   return {
     x,
-    rotate: useTransform(x, (v) => (v / offstage()) * 22),
+    rotate: useTransform(x, (v) => (v / offstage()) * 10),
     scale: useTransform(x, (v) => 1 - far(v) * 0.08),
     opacity: useTransform(x, (v) => 1 - Math.max(0, far(v) - 0.25) / 0.75),
     filter: useTransform(x, (v) => (far(v) < 0.18 ? 'none' : `blur(${((far(v) - 0.18) * 17).toFixed(1)}px)`)),
-    transformOrigin: '50% 170%',
+    transformOrigin: '50% 220%',
   }
 }
 
