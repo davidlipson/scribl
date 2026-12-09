@@ -1,0 +1,62 @@
+# up2
+
+One post a day, 100 to 500 words, answering "What are you thinking about today?".
+Follow people, read theirs, heart and comment.
+
+Vite + React, Supabase for auth and data.
+
+## Run it
+
+    npm install
+    npm run dev
+
+With no `.env.local` the app runs in **demo mode** on in-memory sample data
+(`src/data/seed.js`). Nothing is saved.
+
+## Connect Supabase
+
+1. Create a Supabase project.
+2. Run `supabase/migrations/0001_init.sql` (SQL editor, or `supabase db push`).
+3. For test data, run `supabase/seed.sql`. It creates 7 fake users
+   (`noor@up2.test` ...) and 21 posts. Do not run it in production. The fake users
+   have no Google or Apple login, so you cannot sign in as them: sign in as yourself
+   and follow them to see their posts.
+4. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key.
+5. Sign-in is Google and Apple only. In Authentication > Providers turn on both, each
+   with its own OAuth client ID and secret, and turn the Email provider off. Add your
+   site URL (and `http://localhost:5173`) under Authentication > URL Configuration.
+
+## Sign-in button logos
+
+The Google and Apple buttons load their logo from `public/sso/google.svg` and
+`apple.svg`. Check both against each provider's brand rules for sign-in buttons
+before launch. A button without its file shows a neutral key icon.
+
+## Colour modes
+
+Default, Dark and Vibrant, picked from the button beside the avatar. The choice is
+saved on the person's profile (`profiles.color_mode`) so it follows them between
+devices, with a copy in the browser so the page paints in the right colours straight
+away. It is applied as `data-mode` on `<html>`; every colour is a token
+at the top of `src/styles.css`, one block per mode.
+
+## How the rules are enforced
+
+All in the database (`supabase/migrations/0001_init.sql`), so a mobile app gets them for free:
+
+- **One post a day**: `unique (author_id, day)` on `posts`.
+- **100 to 500 words**: check constraint using `word_count(body)`.
+- **Drafts**: saved to the `drafts` table as you type (one per person, private to them) and removed by a trigger when you publish.
+- **Today only, as yourself**: an insert trigger sets `author_id`, `day` and `created_at`.
+- **What counts as "today"**: `up2_today()`, set to America/Toronto. Change it there.
+- **Following only**: row level security lets you read your own posts and posts by people you follow, nothing else. There is no public feed.
+- **Writes**: you can only write your own rows. Posts cannot be edited, but you can delete your own posts and comments at any time. Deleting today's post frees the day up, so you can post again.
+
+## Layout
+
+    src/data/index.js      picks the backend: supabase.js or mock.js (same API)
+    src/data/seed.js       sample users and posts, and the question
+    src/components/        Feed (search for posts or people with a calendar, in the top bar on the home page; grid that loads more as you scroll), Calendar, PostModal, Composer (pencil button that slides up the writing box), Profile, Auth
+    supabase/              migration and generated seed
+    scripts/gen-seed-sql.mjs   rebuild supabase/seed.sql from seed.js  (npm run seed:sql)
+    scripts/check-db.mjs       run migration + seed + rule checks in an in-process Postgres  (npm run db:check)

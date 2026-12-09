@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from 'react'
+import { motion } from 'motion/react'
+import { api } from '../data/index.js'
+import { formatDay } from '../lib/util.js'
+import { Avatar, ConfirmButton, FollowButton, HeartButton } from './ui.jsx'
+
+// The opened post. It shares a layoutId with its card, so it grows out of
+// the card's place in the grid and shrinks back into it.
+export function PostModal({ post, today, focusComment, mine, onClose, onHeart, onCommented, onDeleted, onFollowChange }) {
+  const [comments, setComments] = useState(null)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const panel = useRef(null)
+  const input = useRef(null)
+
+  useEffect(() => {
+    let live = true
+    api.listComments(post.id).then((c) => live && setComments(c)).catch(() => live && setComments([]))
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    document.documentElement.classList.add('modal-open')
+    panel.current?.focus()
+    // Opened from a card's comment button: go straight to the comment box
+    // once the card has finished growing into place.
+    const t = focusComment && setTimeout(() => { input.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); input.current?.focus({ preventScroll: true }) }, 380)
+    return () => { live = false; clearTimeout(t); window.removeEventListener('keydown', onKey); document.documentElement.classList.remove('modal-open') }
+  }, [post.id])
+
+  const send = async (e) => {
+    e.preventDefault()
+    if (!draft.trim() || sending) return
+    setSending(true)
+    try {
+      const c = await api.addComment(post.id, draft)
+      setComments((list) => [...(list || []), c])
+      setDraft('')
+      onCommented(post.id, 1)
+    } finally { setSending(false) }
+  }
+
+  const removeComment = async (id) => {
+    await api.deleteComment(id)
+    setComments((list) => list.filter((c) => c.id !== id))
+    onCommented(post.id, -1)
+  }
+  const removePost = async () => { await api.deletePost(post.id); onDeleted(post.id) }
+
+  return (
+    <div className="modal-layer">
+      <motion.div className="modal-backdrop" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+      <motion.article
+        layoutId={`post-${post.id}`}
+        className="modal panel"
+        role="dialog" aria-modal="true" aria-label={`Post by ${post.author.displayName}`}
+        tabIndex={-1} ref={panel}
+        transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+      >
+        <motion.div className="modal-scroll" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.12 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+          <header className="modal-head">
+            <div className="byline modal-byline">
+              <a className="comment-avatar" href={`#u-${post.author.username}`} onClick={onClose} aria-hidden="true" tabIndex={-1}>
+                <Avatar user={post.author} size={40} />
+              </a>
+              <span>
+                <a href={`#u-${post.author.username}`} onClick={onClose}>
+                  <strong>{mine ? 'You' : post.author.displayName} <i className="handle">@{post.author.username}</i></strong>
+                </a>
+                <small>{formatDay(post.day, today, 'long')}</small>
+              </span>
+              {!post.author.isMe && <FollowButton small person={post.author} onChange={onFollowChange} />}
+            </div>
+            <button className="icon-btn" onClick={onClose} aria-label="Close post">✕</button>
+          </header>
+
+          <div className="post-body">
+            {post.body.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}
+          </div>
+
+          <div className="modal-actions">
+            <HeartButton on={post.heartedByMe} count={post.heartCount} onToggle={() => onHeart(post)} />
+            {post.author.isMe && <ConfirmButton className="delete-btn" label="Delete post" confirmLabel="Delete for good?" onConfirm={removePost} />}
+          </div>
+
+          <section className="comments" aria-label="Comments">
+            <h2>{post.commentCount === 0 ? 'No comments yet' : post.commentCount === 1 ? '1 comment' : `${post.commentCount} comments`}</h2>
+            {comments?.map((c) => (
+              <div className="comment" key={c.id}>
+                <a className="comment-avatar" href={`#u-${c.author.username}`} onClick={onClose} aria-label={`${c.author.displayName}'s profile`} tabIndex={-1}>
+                  <Avatar user={c.author} size={28} />
+                </a>
+                <p><a href={`#u-${c.author.username}`} onClick={onClose}>{c.author.displayName}</a> {c.body}</p>
+                {c.author.isMe && <ConfirmButton className="delete-btn comment-delete" label="Delete" confirmLabel="Delete?" onConfirm={() => removeComment(c.id)} />}
+              </div>
+            ))}
+            <form className="comment-form" onSubmit={send}>
+              <label htmlFor="comment-input" className="sr-only">Add a comment</label>
+              <input id="comment-input" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a comment" maxLength={1000} autoComplete="off" />
+              <button className="btn btn-primary" disabled={!draft.trim() || sending}>Comment</button>
+            </form>
+          </section>
+        </motion.div>
+      </motion.article>
+    </div>
+  )
+}
