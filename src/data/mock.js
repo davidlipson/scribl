@@ -18,7 +18,7 @@ const zoneName = (tz, createdAt) => {
 }
 const HOUR = 3600000
 
-export const DEMO_LOGIN = { email: 'noor@up2.example', password: 'writing-daily' }
+export const DEMO_LOGIN = { email: 'noor@scribl.example', password: 'writing-daily' }
 
 export function createMockApi() {
   const users = seed.users.map((u) => ({ ...u, avatarUrl: null, colorMode: u.colorMode || 'default', onboarded: true }))

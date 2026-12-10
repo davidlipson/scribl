@@ -62,7 +62,7 @@ const toBlob = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'imag
 // Photos or post to a story), otherwise a normal download.
 async function downloadPicture(post) {
   const canvas = await drawStory(post)
-  const name = `up2-${post.author.username}-${post.day}.png`
+  const name = `scribl-${post.author.username}-${post.day}.png`
   const blob = await toBlob(canvas)
   const file = blob && typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null
   const touch = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches

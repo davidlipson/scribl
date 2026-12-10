@@ -68,7 +68,7 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <a className="wordmark" href="#home" aria-label="up2 home">up2</a>
+        <a className="wordmark" href="#home" aria-label="scribl home">scribl</a>
         <div id="topbar-slot" className="topbar-slot" />
         <nav>
           <Notifications key={user.id} user={user} onChange={() => setVersion((v) => v + 1)} />

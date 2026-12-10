@@ -57,7 +57,7 @@ await db.query(`insert into drafts (author_id, body) values ($1, 'half a thought
 ok('draft saved', (await one('select count(*)::int n from drafts where author_id = $1', [noor])).n === 1)
 await db.query(`insert into posts (author_id, body, day) values ($1, $2, '2020-01-01')`, [noor, words(120)])
 ok('publishing clears the draft', (await one('select count(*)::int n from drafts where author_id = $1', [noor])).n === 0)
-const mine = await one('select day = up2_today() as today from posts where author_id = $1 order by created_at desc limit 1', [noor])
+const mine = await one('select day = scribl_today() as today from posts where author_id = $1 order by created_at desc limit 1', [noor])
 ok('post is forced onto today', mine.today)
 ok('second post the same day rejected', await fails('insert into posts (author_id, body) values ($1, $2)', [noor, words(120)]))
 ok('posting today extends the streak', (await one('select today_status() s')).s.streak === 3)
@@ -85,7 +85,7 @@ const follow = (a, b) => one('select status from follows where follower_id = $1 
 const notes = async (recipient, actor, kind) =>
   (await admin('select count(*)::int n from notifications where recipient_id = $1 and actor_id = $2 and kind = $3', [recipient, actor, kind])).n
 const signUp = async (name, tz = 'America/Toronto', isPrivate = false) => {
-  const { id } = await admin(`insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), $1, '{}') returning id`, [`${name}@up2.test`])
+  const { id } = await admin(`insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), $1, '{}') returning id`, [`${name}@scribl.test`])
   await admin('update profiles set timezone = $2, is_private = $3 where id = $1', [id, tz, isPrivate])
   return id
 }
@@ -213,17 +213,17 @@ ok('your own heart and comment do not notify you', (await admin('select count(*)
 const kiri = await signUp('kiri', 'Pacific/Kiritimati')
 const pago = await signUp('pago', 'Pacific/Pago_Pago')
 await as(kiri)
-const kToday = await one(`select up2_today()::text d, (now() at time zone 'Pacific/Kiritimati')::date::text expected, today_status() s`)
+const kToday = await one(`select scribl_today()::text d, (now() at time zone 'Pacific/Kiritimati')::date::text expected, today_status() s`)
 await db.query('insert into posts (author_id, body) values ($1, $2)', [kiri, words(110)])
 const kPost = await one('select day::text, tz from posts where author_id = $1', [kiri])
 await as(pago)
-const pToday = await one(`select up2_today()::text d, (now() at time zone 'Pacific/Pago_Pago')::date::text expected, today_status() s`)
-ok('up2_today() differs for two people in far-apart zones', kToday.d !== pToday.d && kToday.d === kToday.expected && pToday.d === pToday.expected, `${kToday.d} / ${pToday.d}`)
+const pToday = await one(`select scribl_today()::text d, (now() at time zone 'Pacific/Pago_Pago')::date::text expected, today_status() s`)
+ok('scribl_today() differs for two people in far-apart zones', kToday.d !== pToday.d && kToday.d === kToday.expected && pToday.d === pToday.expected, `${kToday.d} / ${pToday.d}`)
 ok('today_status() reports your own zone and day', kToday.s.timezone === 'Pacific/Kiritimati' && kToday.s.day === kToday.d && pToday.s.timezone === 'Pacific/Pago_Pago')
 ok('a post lands on its author\'s day and remembers the zone', kPost.day === kToday.d && kPost.tz === 'Pacific/Kiritimati', JSON.stringify(kPost))
 await db.query(`select set_my_timezone('Asia/Tokyo')`)
 ok('set_my_timezone() moves your day', (await one('select today_status() s')).s.timezone === 'Asia/Tokyo'
-  && (await one(`select up2_today() = (now() at time zone 'Asia/Tokyo')::date as same`)).same)
+  && (await one(`select scribl_today() = (now() at time zone 'Asia/Tokyo')::date as same`)).same)
 ok('unknown time zones are rejected', await fails(`select set_my_timezone('Mars/Olympus')`) && await fails(`select set_my_timezone('FOO+5')`)
   && await fails(`select set_my_timezone('')`) && await fails(`update profiles set timezone = 'Mars/Olympus' where id = $1`, [pago])
   && (await one('select timezone from profiles where id = $1', [pago])).timezone === 'Asia/Tokyo')
@@ -232,7 +232,7 @@ ok('you cannot move someone else\'s time zone', (await admin('select timezone fr
 
 // Streaks, counted in the person's own zone.
 const sol = await signUp('sol', 'Asia/Tokyo')
-const backfill = (offset) => admin(`insert into posts (author_id, body, day) values ($1, $2, up2_today($1) - $3::int)`, [sol, words(110), offset])
+const backfill = (offset) => admin(`insert into posts (author_id, body, day) values ($1, $2, scribl_today($1) - $3::int)`, [sol, words(110), offset])
 const streak = async () => (await one('select streak from profile_stats where id = $1', [sol])).streak
 await as(sol)
 ok('streak: 0 with no posts', await streak() === 0)
@@ -245,7 +245,7 @@ const solStatus = (await one('select today_status() s')).s
 ok('streak: posting today adds a day', await streak() === 4 && solStatus.streak === 4 && solStatus.has_posted)
 await backfill(4)
 ok('streak: filling the gap joins the runs', await streak() === 6)
-await db.query('delete from posts where author_id = $1 and day = up2_today()', [sol])
+await db.query('delete from posts where author_id = $1 and day = scribl_today()', [sol])
 ok('deleting your post frees the day', (await one('select today_status() s')).s.has_posted === false && await streak() === 5)
 await db.query('insert into posts (author_id, body) values ($1, $2)', [sol, words(110)])
 ok('and you can post again that day', await streak() === 6)

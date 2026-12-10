@@ -1,4 +1,4 @@
--- up2: one post a day, 100 to 500 words.
+-- scribl: one post a day, 100 to 500 words.
 
 -- ---------------------------------------------------------------- helpers
 
@@ -26,7 +26,7 @@ create table public.profiles (
 
 -- A person's "today": the current date in their profile's time zone. The
 -- one-post-a-day rule and streaks run on it.
-create or replace function public.up2_today(uid uuid default auth.uid()) returns date
+create or replace function public.scribl_today(uid uuid default auth.uid()) returns date
 language sql stable as $$
   select (now() at time zone coalesce((select timezone from public.profiles where id = uid), 'America/Toronto'))::date
 $$;
@@ -34,7 +34,7 @@ $$;
 create table public.posts (
   id uuid primary key default gen_random_uuid(),
   author_id uuid not null references public.profiles (id) on delete cascade,
-  day date not null default public.up2_today(),
+  day date not null default public.scribl_today(),
   body text not null check (public.word_count(body) between 100 and 500),
   tz text, -- the author's time zone when it was posted
   created_at timestamptz not null default now(),
@@ -175,7 +175,7 @@ language plpgsql as $$
 begin
   if auth.uid() is not null then
     new.author_id := auth.uid();
-    new.day := public.up2_today();
+    new.day := public.scribl_today();
     new.created_at := now();
     new.tz := null;
   end if;
@@ -331,7 +331,7 @@ create trigger comments_notify
 -- the caller, so it is 0 for people whose posts you cannot read.
 create or replace function public.post_streak(uid uuid) returns int
 language sql stable as $$
-  with t as (select public.up2_today(uid) as today),
+  with t as (select public.scribl_today(uid) as today),
   d as (
     select p.day, (row_number() over (order by p.day desc))::int as rn
     from public.posts p, t
@@ -346,9 +346,9 @@ $$;
 create or replace function public.today_status() returns json
 language sql stable as $$
   select json_build_object(
-    'day', public.up2_today(),
+    'day', public.scribl_today(),
     'has_posted', exists (
-      select 1 from public.posts where author_id = auth.uid() and day = public.up2_today()
+      select 1 from public.posts where author_id = auth.uid() and day = public.scribl_today()
     ),
     'timezone', coalesce((select timezone from public.profiles where id = auth.uid()), 'America/Toronto'),
     'streak', public.post_streak(auth.uid())

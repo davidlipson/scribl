@@ -180,7 +180,7 @@ export async function drawStory(post) {
   if ('letterSpacing' in ctx) ctx.letterSpacing = '-2.3px'
   ctx.textAlign = 'center'
   ctx.fillStyle = c.ink
-  ctx.fillText('up2', W / 2, 1668)
+  ctx.fillText('scribl', W / 2, 1668)
 
   return canvas
 }

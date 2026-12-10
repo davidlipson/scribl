@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../data/index.js'
 import { Avatar, FollowButton, LockIcon } from './ui.jsx'
 
-const STEPS = ['Welcome to up2', 'Who can read you?', 'Find your people']
+const STEPS = ['Welcome to scribl', 'Who can read you?', 'Find your people']
 
 const CHOICES = [
   { isPrivate: false, title: 'Public', text: 'Anyone can follow you and read your posts straight away.' },
@@ -56,7 +56,7 @@ export function Onboarding({ user, onDone }) {
   return (
     <main className="auth onboard">
       <form className="auth-card onboard-card" onSubmit={next}>
-        <p className="wordmark">up2</p>
+        <p className="wordmark">scribl</p>
         <ol className="onboard-steps" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
           {STEPS.map((s, i) => <li key={s} className={i <= step ? 'is-on' : ''} aria-current={i === step ? 'step' : undefined} />)}
         </ol>

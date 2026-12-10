@@ -11,7 +11,7 @@ const MODES = [
   { key: 'dark', label: 'Dark' },
   { key: 'vibrant', label: 'Vibrant' },
 ]
-const KEY = 'up2-mode'
+const KEY = 'scribl-mode'
 
 export function applyMode(mode) {
   if (mode === 'default') delete document.documentElement.dataset.mode

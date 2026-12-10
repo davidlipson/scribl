@@ -1,4 +1,4 @@
-# up2
+# scribl
 
 One post a day, 100 to 500 words, answering "What are you thinking about today?".
 Follow people, read theirs, heart and comment.
@@ -18,7 +18,7 @@ With no `.env.local` the app runs in **demo mode** on in-memory sample data
 1. Create a Supabase project.
 2. Run `supabase/migrations/0001_init.sql` (SQL editor, or `supabase db push`).
 3. For test data, run `supabase/seed.sql`. It creates 7 fake users
-   (`noor@up2.test` ...) and 21 posts. Do not run it in production. The fake users
+   (`noor@scribl.test` ...) and 21 posts. Do not run it in production. The fake users
    have no password, so you cannot sign in as them: create your own account
    and follow them to see their posts.
 4. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key.
@@ -66,7 +66,7 @@ All in the database (`supabase/migrations/0001_init.sql`), so a mobile app gets 
 - **100 to 500 words**: check constraint using `word_count(body)`.
 - **Drafts**: saved to the `drafts` table as you type (one per person, private to them) and removed by a trigger when you publish.
 - **Today only, as yourself**: an insert trigger sets `author_id`, `day` and `created_at`.
-- **What counts as "today"**: `up2_today()`, set to America/Toronto. Change it there.
+- **What counts as "today"**: `scribl_today()`, set to America/Toronto. Change it there.
 - **Following only**: row level security lets you read your own posts and posts by people you follow, nothing else. There is no public feed.
 - **Writes**: you can only write your own rows. Posts cannot be edited, but you can delete your own posts and comments at any time. Deleting today's post frees the day up, so you can post again.
 

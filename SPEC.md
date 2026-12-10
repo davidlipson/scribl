@@ -1,10 +1,10 @@
-# up2: launch features spec
+# scribl: launch features spec
 
 This is the contract for a batch of features being built by several agents at once.
 Read all of it before writing code. Where it names a field, method, route or class,
 use exactly that name, because another agent is relying on it.
 
-up2 is a small social site: one post a day, 100 to 500 words, answering "What are you
+scribl is a small social site: one post a day, 100 to 500 words, answering "What are you
 thinking about today?". You only ever see your own posts and posts by people you
 follow. Vite + React (plain JSX, no TypeScript), Supabase for auth and data.
 
@@ -64,7 +64,7 @@ House rules for code:
   posts/hearts/comments RLS, `feed_posts`, `profile_stats` follower/following counts.
 
 `posts` gains `tz text` (the author's time zone at the moment of posting, set by the insert trigger).
-- `up2_today()` becomes per person: the current date in the caller's profile time zone (fallback 'America/Toronto').
+- `scribl_today()` becomes per person: the current date in the caller's profile time zone (fallback 'America/Toronto').
   The insert trigger sets `day` from it. `unique (author_id, day)` stays. `today_status()` also returns `timezone`.
 - Posts stay non-editable: no update policy. Deleting is allowed (own rows), and frees that day.
 
@@ -99,7 +99,7 @@ that is fine (it gives sample notifications).
 `scripts/check-db.mjs` must cover: a public follow is accepted at once and a private one is pending; a pending follower
 cannot read posts and can after approval; only the followed person can approve; either side can delete;
 going public accepts pending requests; each notification kind is created and only its recipient can read it;
-`up2_today()` differs for two users in far-apart zones; streak counts correctly including the "not yet today" case;
+`scribl_today()` differs for two users in far-apart zones; streak counts correctly including the "not yet today" case;
 `delete_my_account()` removes the profile and its posts; posts cannot be updated.
 
 ## Data API (data-layer agent): `api` in src/data, identical in mock.js and supabase.js
@@ -147,7 +147,7 @@ post days use the person's time zone; streak as defined above; deleting an accou
 hearts, comments, notifications.
 
 Demo mode specifics (mock.js):
-- Sign-in is email and password. `DEMO_LOGIN` (noor@up2.example) signs in as Noor, an existing, onboarded, PRIVATE
+- Sign-in is email and password. `DEMO_LOGIN` (noor@scribl.example) signs in as Noor, an existing, onboarded, PRIVATE
   account with one pending request (from Omar) and a handful of notifications, some unread.
 - Creating an account (`signUp`) with any other email makes a brand-new account that has NOT been onboarded
   (follows nobody), so the first-run flow can be seen. No confirmation email in the demo.
@@ -189,7 +189,7 @@ follow rows link to that person's profile. Opening the dropdown marks everything
 
 First run: when `user.onboarded` is false the app shows the first-run flow INSTEAD of the normal shell. Three steps
 with a small progress indicator and Back/Continue:
-1. "Welcome to up2" - confirm name and handle (same rules and errors as the profile editor).
+1. "Welcome to scribl" - confirm name and handle (same rules and errors as the profile editor).
 2. "Who can read you?" - two large selectable cards, Public / Private, one sentence each. Public is preselected.
    "Finish" calls `completeOnboarding` and lands on the feed. Skipping follows is allowed.
 
@@ -216,7 +216,7 @@ Sharing:
   "Copy link" (copies `<origin><pathname>#post-<handle>-<postId>`, shows "Link copied", falls back to a selectable field), and,
   on your own posts and on posts by PUBLIC accounts (never a private account's, other than your own), "Download": renders a
   1080x1920 PNG on a canvas (background from the current colour mode, the question in small type, as much of the post as
-  fits, the author's name and handle, the date, the up2 wordmark) and downloads it at once with no preview. On touch
+  fits, the author's name and handle, the date, the scribl wordmark) and downloads it at once with no preview. On touch
   devices that can share files it opens the share sheet instead.
 - Profile header: a small share `icon-btn` that copies `<origin><pathname>#u-<handle>` with the same feedback.
 - `#post-<handle>-<postId>`: if `api.getPost` returns the post, show the feed with that post opened; if not, show

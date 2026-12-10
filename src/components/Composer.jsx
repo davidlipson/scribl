@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, QUESTION } from '../data/index.js'
 import { countWords, longDate, MAX_WORDS, MIN_WORDS, store } from '../lib/util.js'
 
-const DRAFT_KEY = 'up2-draft'
+const DRAFT_KEY = 'scribl-draft'
 
 // The writing box. Once you have posted today it is replaced by a short
 // note until tomorrow.

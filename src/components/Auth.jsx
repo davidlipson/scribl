@@ -81,7 +81,7 @@ export function Auth() {
   return (
     <main className="auth">
       <div className="auth-card">
-        <p className="wordmark wordmark-big">up2</p>
+        <p className="wordmark wordmark-big">scribl</p>
 
         {view === 'in' && (
           <>
@@ -171,7 +171,7 @@ export function NewPassword({ onDone }) {
   return (
     <main className="auth">
       <div className="auth-card">
-        <p className="wordmark wordmark-big">up2</p>
+        <p className="wordmark wordmark-big">scribl</p>
         <h1>Choose a new password.</h1>
         <form className="auth-form" onSubmit={save}>
           <Password id="auth-new-password" label="New password" hint={`At least ${MIN_PASSWORD} characters`} value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
