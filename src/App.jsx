@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './data/index.js'
-import { usePhone, useRoute } from './lib/util.js'
+import { usePhone, useRoute, captureInvite, invitedBy, clearInvite } from './lib/util.js'
 import { Auth, NewPassword } from './components/Auth.jsx'
 import { AccountMenu } from './components/AccountMenu.jsx'
 import { ModeSwitch, useColorMode } from './components/ModeSwitch.jsx'
@@ -28,6 +28,35 @@ export default function App() {
   useEffect(() => api.onPasswordRecovery(() => setRecovering(true)), [])
 
   const userId = user?.id
+
+  // Invite links (#invite-<handle>). A brand-new account that came in through
+  // one follows the person who invited them as soon as its first run is done
+  // (or asks to, if they are private). Someone who already had an account is
+  // simply shown that person's profile.
+  const firstRun = useRef(null) // id of the account seen going through its first run in this visit
+  if (user && !user.onboarded) firstRun.current = user.id
+  const ready = !!user && user.onboarded
+  const readyNow = useRef(false); readyNow.current = ready
+  useEffect(() => {
+    // Someone already signed in who opens an invite link is not being invited: nothing to remember.
+    const capture = () => { if (!readyNow.current) captureInvite() }
+    capture()
+    window.addEventListener('hashchange', capture)
+    return () => window.removeEventListener('hashchange', capture)
+  }, [])
+  useEffect(() => {
+    const handle = invitedBy()
+    if (!ready || !handle) return
+    clearInvite()
+    if (firstRun.current !== user.id || handle === user.username) return
+    api.getProfile(handle).then(async (p) => {
+      if (!p || p.followState !== 'none') return
+      const state = await api.setFollow(p.id, true)
+      setToast(state === 'requested' ? `Asked to follow ${p.displayName}` : `You now follow ${p.displayName}`)
+      setVersion((v) => v + 1)
+      location.hash = `#u-${handle}`
+    }).catch(() => {})
+  }, [ready])
   // "Today" follows the time zone the person is in, so tell the server the
   // browser's zone once per sign-in, before the first read of today.
   const zone = useRef({ id: null, sent: null })
@@ -74,7 +103,8 @@ export default function App() {
           <Notifications key={user.id} user={user} onChange={() => setVersion((v) => v + 1)} />
           {/* On a phone the colour modes move into the avatar menu to save room. */}
           {!phone && <ModeSwitch mode={mode} onChoose={chooseMode} />}
-          <AccountMenu user={user} mode={phone ? mode : null} onChooseMode={chooseMode} />
+          <AccountMenu user={user} mode={phone ? mode : null} onChooseMode={chooseMode}
+            onInvited={(copied, link) => setToast(copied ? 'Invite link copied' : `Your invite link: ${link}`)} />
         </nav>
       </header>
 

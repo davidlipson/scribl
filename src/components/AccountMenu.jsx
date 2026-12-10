@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/index.js'
 import { Avatar } from './ui.jsx'
 import { ModeItems } from './ModeSwitch.jsx'
+import { copyText, inviteLink } from './Share.jsx'
 
-// Your avatar in the top bar. It opens a small menu: your profile, sign out.
+// Your avatar in the top bar. It opens a small menu: your profile, invite
+// friends (copies your invite link; `onInvited(copied, link)` reports back), sign out.
 // On a phone it also holds the colour modes (`mode` is passed only then).
-export function AccountMenu({ user, mode, onChooseMode }) {
+export function AccountMenu({ user, mode, onChooseMode, onInvited }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef(null)
 
@@ -31,6 +33,12 @@ export function AccountMenu({ user, mode, onChooseMode }) {
             </span>
             Your profile
           </a>
+          <button className="mode-item" role="menuitem" onClick={async () => { setOpen(false); const link = inviteLink(user.username); onInvited(await copyText(link), link) }}>
+            <span className="menu-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="10" cy="8.500" r="3.500" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M3.500 19.500c.700-3.300 3.300-5 6.500-5 1.300 0 2.500.300 3.500.800M18 14v6M15 17h6" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" /></svg>
+            </span>
+            Invite friends
+          </button>
           {mode && (
             <>
               <hr />

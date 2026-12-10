@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, isDemo, DEMO_LOGIN } from '../data/index.js'
+import { captureInvite, invitedBy } from '../lib/util.js'
 
 const MIN_PASSWORD = 8
 
@@ -34,9 +35,16 @@ function linkProblem() {
 //   'forgot'  ask for a password reset email
 //   'sent'    "check your email" after asking
 export function Auth() {
-  const [view, setView] = useState('in')
-  const [email, setEmail] = useState(isDemo ? DEMO_LOGIN.email : '')
-  const [password, setPassword] = useState(isDemo ? DEMO_LOGIN.password : '')
+  // Arrived from someone's invite link: start on "create an account".
+  const [inviter, setInviter] = useState(() => { captureInvite(); return invitedBy() })
+  const [view, setView] = useState(inviter ? 'up' : 'in')
+  useEffect(() => {
+    const on = () => { captureInvite(); const by = invitedBy(); setInviter(by); if (by) { setView('up'); setEmail(''); setPassword('') } }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const [email, setEmail] = useState(isDemo && !inviter ? DEMO_LOGIN.email : '')
+  const [password, setPassword] = useState(isDemo && !inviter ? DEMO_LOGIN.password : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [note, setNote] = useState(null)
@@ -103,8 +111,8 @@ export function Auth() {
 
         {view === 'up' && (
           <>
-            <h1>Create your account.</h1>
-            <p className="auth-lede">One post a day, 100 to 500 words, for the people who follow you.</p>
+            <h1>{inviter ? <>@{inviter} invited you.</> : 'Create your account.'}</h1>
+            <p className="auth-lede">{inviter ? `scribl is one piece of writing a day, 100 to 500 words, shared with the people who follow you. Create an account to follow @${inviter}.` : 'One post a day, 100 to 500 words, for the people who follow you.'}</p>
             <form className="auth-form" onSubmit={signUp}>
               {emailField(true)}
               <Password id="auth-new-password" label="Password" hint={`At least ${MIN_PASSWORD} characters`} value={password} onChange={setPassword} autoComplete="new-password" />

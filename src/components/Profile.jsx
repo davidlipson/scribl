@@ -70,7 +70,7 @@ export function Profile({ username, today, version, note, onProfileSaved, onPost
               </p>
             </div>
             <FollowButton key={profile.id} person={profile} onChange={() => setBump((n) => n + 1)} />
-            <ProfileShare key={`share-${profile.username}`} username={profile.username} />
+            <ProfileShare key={`share-${profile.username}`} username={profile.username} invite={profile.isMe} />
           </>
         )}
       </header>

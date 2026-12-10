@@ -23,6 +23,7 @@ await db.exec(`
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 `)
 await db.exec(read('../supabase/migrations/0001_init.sql'))
+await db.exec(read('../supabase/migrations/0002_harden.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0

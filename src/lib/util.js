@@ -50,6 +50,9 @@ export function parseRoute(hash) {
   // A link to one post: #post-<author handle>-<post id>
   const post = h.match(/^post-([a-z0-9]+)-([A-Za-z0-9-]+)$/)
   if (post) return { name: 'post', username: post[1], postId: post[2] }
+  // An invite link (#invite-<handle>) shows the inviter's profile once you are in.
+  const invite = h.match(/^invite-([a-z0-9]+)$/)
+  if (invite) return { name: 'profile', username: invite[1] }
   const m = h.match(/^u-([a-z0-9]+?)(?:-(followers|following|requests))?$/)
   if (m) return m[2] ? { name: 'people', username: m[1], kind: m[2] } : { name: 'profile', username: m[1] }
   return { name: 'home' }
@@ -68,6 +71,18 @@ export const store = {
   get(key) { try { return localStorage.getItem(key) } catch { return null } },
   set(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value) } catch { /* storage unavailable */ } },
 }
+
+// Invite links: #invite-<handle>. Whoever opens one is remembered as invited
+// by that person until they have an account, including across the trip to
+// their inbox to confirm their email, so it is kept in storage as well.
+const INVITE_KEY = 'scribl-invite'
+let invite = null
+export function captureInvite() {
+  const m = /^#invite-([a-z0-9]+)$/.exec(location.hash)
+  if (m) { invite = m[1]; store.set(INVITE_KEY, m[1]) }
+}
+export const invitedBy = () => invite || store.get(INVITE_KEY)
+export const clearInvite = () => { invite = null; store.set(INVITE_KEY, null) }
 
 // True on phone-width screens, and kept up to date if the window is resized.
 export function usePhone() {

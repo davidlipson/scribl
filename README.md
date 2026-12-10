@@ -30,6 +30,15 @@ With no `.env.local` the app runs in **demo mode** on in-memory sample data
    Authentication > Emails > SMTP Settings. Supabase's built-in sender is for
    testing only: a couple of emails an hour, and only to your own project team.
 
+## Invite links
+
+Everyone has an invite link, `https://your-site/#invite-<handle>`: "Invite friends"
+in the avatar menu copies it, and so does the share button on your own profile.
+Someone who creates an account from it follows you when their first run ends
+(or asks to, if you are private). Someone who already has an account just
+sees your profile. The handle is kept in the browser until then, so it
+survives the trip to their inbox to confirm their email (same browser only).
+
 ## Sign-in flows
 
 Sign in, create an account, confirm your email (with "send it again"), forgot

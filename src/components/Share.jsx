@@ -4,6 +4,8 @@ import { drawStory } from '../lib/story.js'
 const here = () => `${location.origin}${location.pathname}`
 const postLink = (post) => `${here()}#post-${post.author.username}-${post.id}`
 const profileLink = (username) => `${here()}#u-${username}`
+// Your invite link: whoever signs up from it follows you (or asks to, if you are private).
+export const inviteLink = (username) => `${here()}#invite-${username}`
 
 const icon = (d, size = 18) => (
   <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -14,7 +16,7 @@ const TickIcon = () => icon('M5.500 12.500l4.500 4.500 8.500-9.500', 16)
 
 // Copying can be refused (older browsers, sandboxed frames). Try the
 // clipboard, then the old way; report whether either worked.
-async function copyText(text) {
+export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true } catch { /* try the old way */ }
   const box = document.createElement('textarea')
   box.value = text
@@ -177,8 +179,10 @@ export function PostShare({ post }) {
 }
 
 // On a profile: a small button that copies the link to it.
-export function ProfileShare({ username }) {
-  const url = profileLink(username)
+// On your own profile (`invite`) it copies your invite link instead.
+export function ProfileShare({ username, invite }) {
+  const url = invite ? inviteLink(username) : profileLink(username)
+  const label = invite ? 'Copy your invite link' : 'Copy link to this profile'
   const [state, copy, reset] = useCopy(url)
   const wrap = useRef(null)
   useEffect(() => {
@@ -191,10 +195,10 @@ export function ProfileShare({ username }) {
   }, [state])
   return (
     <span className="share-wrap" ref={wrap}>
-      <button className="icon-btn profile-share" onClick={copy} aria-label="Copy link to this profile" title="Copy link to this profile">
+      <button className="icon-btn profile-share" onClick={copy} aria-label={label} title={label}>
         {state === 'copied' ? <TickIcon /> : <ShareIcon size={18} />}
       </button>
-      {state === 'copied' && <span className="share-pop panel" role="status">Link copied</span>}
+      {state === 'copied' && <span className="share-pop panel" role="status">{invite ? 'Invite link copied' : 'Link copied'}</span>}
       {state === 'manual' && <div className="share-pop panel is-manual"><LinkField url={url} /></div>}
     </span>
   )
