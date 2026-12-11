@@ -18,6 +18,8 @@
 //                   createdAt, read, actor (a profile), postId or null, postExcerpt or null }
 //   today():      { day, hasPosted, timezone, streak }   day is in my time zone
 //
+//   listHearts(postId)   -> [profile]   who hearted a post, newest first
+//
 // Signing in is by email and password:
 //   signIn({ email, password })          throws 'Wrong email or password.', or an error with code 'unconfirmed'
 //   signUp({ email, password })          -> { needsConfirmation }  true when a confirmation email was sent instead of signing in

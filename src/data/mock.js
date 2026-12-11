@@ -314,6 +314,9 @@ export function createMockApi() {
       if (on && !hearts.has(k)) notify(p.authorId, 'heart', postId)
       on ? hearts.add(k) : hearts.delete(k)
     },
+    // Everyone who hearted a post you can read, for the list on your own posts.
+    listHearts: (postId) => wait(readablePost(postId)
+      ? [...hearts].map((k) => k.split('|')).filter(([id, who]) => id === postId && byId[who]).map(([, who]) => profile(byId[who])).reverse() : []),
     listComments: (postId) => wait(readablePost(postId) ? comments.filter((c) => c.postId === postId).map(shapeComment) : []),
     async addComment(postId, body) {
       const p = readablePost(postId)

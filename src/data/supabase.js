@@ -193,6 +193,14 @@ export function createSupabaseApi(url, key) {
         ? await sb.from('hearts').upsert({ post_id: postId, user_id: meId }, { ignoreDuplicates: true })
         : await sb.from('hearts').delete().eq('post_id', postId).eq('user_id', meId))
     },
+    // Everyone who hearted a post you can read, newest first.
+    async listHearts(postId) {
+      const hearts = check(await sb.from('hearts').select('user_id, created_at').eq('post_id', postId).order('created_at', { ascending: false }))
+      if (!hearts.length) return []
+      const rows = check(await stats().in('id', hearts.map((h) => h.user_id)))
+      const byId = new Map(rows.map((r) => [r.id, toProfile(r, meId)]))
+      return hearts.map((h) => byId.get(h.user_id)).filter(Boolean)
+    },
     async listComments(postId) {
       return toComments(check(await sb.from('comments').select('id, body, created_at, author_id').eq('post_id', postId).order('created_at')))
     },

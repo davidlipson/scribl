@@ -5,6 +5,7 @@ import { formatDay, usePhone } from '../lib/util.js'
 import { Avatar, ConfirmButton, FollowButton, HeartButton } from './ui.jsx'
 import { PostShare } from './Share.jsx'
 import { Rich } from './Editor.jsx'
+import { Likers } from './Likers.jsx'
 
 // The opened post. It shares a layoutId with its card, so it grows out of
 // the card's place in the grid and shrinks back into it. `standalone` is for a
@@ -135,7 +136,8 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
   }
   const removePost = async () => { await api.deletePost(post.id); onDeleted(post.id) }
 
-  const heart = <HeartButton on={post.heartedByMe} count={post.heartCount} onToggle={() => onHeart(post)} />
+  // On your own post the heart also shows who liked it (see Likers).
+  const heart = <Likers post={post} onNavigate={onClose}><HeartButton on={post.heartedByMe} count={post.heartCount} onToggle={() => onHeart(post)} /></Likers>
   const commentForm = (
     <form className="comment-form" onSubmit={send}>
       <label htmlFor="comment-input" className="sr-only">Add a comment</label>
