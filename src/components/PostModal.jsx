@@ -4,6 +4,7 @@ import { api } from '../data/index.js'
 import { formatDay, usePhone } from '../lib/util.js'
 import { Avatar, ConfirmButton, FollowButton, HeartButton } from './ui.jsx'
 import { PostShare } from './Share.jsx'
+import { Rich } from './Editor.jsx'
 
 // The opened post. It shares a layoutId with its card, so it grows out of
 // the card's place in the grid and shrinks back into it. `standalone` is for a
@@ -164,7 +165,7 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
           </header>
 
           <div className="post-body">
-            {p.body.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}
+            {p.body.split(/\n\s*\n/).map((para, i) => <p key={i}><Rich text={para} /></p>)}
           </div>
 
           <div className="modal-actions">

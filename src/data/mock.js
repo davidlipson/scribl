@@ -3,6 +3,7 @@
 // does (who can read what, follow requests, notifications, time zones).
 import * as seed from './seed.js'
 import { addDays, countWords, MIN_WORDS, MAX_WORDS } from '../lib/util.js'
+import { plainText } from '../lib/rich.js'
 
 // The date right now in a time zone, as 'YYYY-MM-DD'.
 const dayIn = (timeZone, date = new Date()) =>
@@ -286,7 +287,7 @@ export function createMockApi() {
     async createPost({ body }) {
       const me = byId[meId]
       const day = dayIn(me.timezone)
-      const n = countWords(body)
+      const n = countWords(plainText(body))
       if (n < MIN_WORDS || n > MAX_WORDS) throw new Error(`Posts are ${MIN_WORDS} to ${MAX_WORDS} words. This one is ${n}.`)
       if (posts.some((p) => p.authorId === meId && p.day === day)) throw new Error('You already posted today. Come back tomorrow.')
       const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd() }
@@ -371,7 +372,7 @@ export function createMockApi() {
     listNotifications() {
       return wait(notifications.filter((n) => n.recipientId === meId)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30).map((n) => {
-          const body = n.postId && posts.find((p) => p.id === n.postId)?.body.replace(/\s+/g, ' ')
+          const body = n.postId && plainText(posts.find((p) => p.id === n.postId)?.body).replace(/\s+/g, ' ')
           return { id: n.id, kind: n.kind, createdAt: n.createdAt, read: n.read, actor: profile(byId[n.actorId]), postId: n.postId,
             postExcerpt: body ? (body.length > 60 ? body.slice(0, 60).trimEnd() + '…' : body) : null }
         }))

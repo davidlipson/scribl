@@ -1,3 +1,4 @@
+import { plainText } from '../lib/rich.js'
 // The real backend. Tables, views and functions are in supabase/migrations.
 import { createClient } from '@supabase/supabase-js'
 
@@ -278,7 +279,7 @@ export function createSupabaseApi(url, key) {
         people(rows.map((r) => r.actor_id)),
         postIds.length ? sb.from('posts').select('id, body').in('id', postIds).then(check) : [],
       ])
-      const bodies = new Map(posts.map((p) => [p.id, p.body.replace(/\s+/g, ' ').trim()]))
+      const bodies = new Map(posts.map((p) => [p.id, plainText(p.body).replace(/\s+/g, ' ').trim()]))
       return rows.map((r) => {
         const body = bodies.get(r.post_id)
         return { id: r.id, kind: r.kind, createdAt: r.created_at, read: !!r.read_at, actor: person(r.actor_id), postId: r.post_id,

@@ -1,3 +1,4 @@
+import { plainText } from './rich.js'
 import { useEffect, useState } from 'react'
 
 // ---- days are 'YYYY-MM-DD' strings everywhere
@@ -35,11 +36,12 @@ export const countWords = (text) => { const t = text.trim(); return t ? t.split(
 
 // Cards show a different amount of each post so the grid has uneven heights.
 export function excerpt(post) {
-  const words = post.body.replace(/\s+/g, ' ').trim().split(' ')
+  const body = plainText(post.body)
+  const words = body.replace(/\s+/g, ' ').trim().split(' ')
   let h = 0
   for (const c of post.id) h = (h * 31 + c.charCodeAt(0)) >>> 0
   const n = 28 + (h % 5) * 17
-  return words.length <= n ? post.body : words.slice(0, n).join(' ').replace(/[,;:.]$/, '') + '…'
+  return words.length <= n ? body : words.slice(0, n).join(' ').replace(/[,;:.]$/, '') + '…'
 }
 
 // ---- routing on plain #names: #home, #u-maya, #u-maya-followers (or -following,

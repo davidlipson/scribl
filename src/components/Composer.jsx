@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, QUESTION } from '../data/index.js'
 import { countWords, longDate, MAX_WORDS, MIN_WORDS, store } from '../lib/util.js'
+import { plainText } from '../lib/rich.js'
+import { Editor } from './Editor.jsx'
 
 const DRAFT_KEY = 'scribl-draft'
 
@@ -12,6 +14,7 @@ export function Composer({ today, onPublished }) {
   const [error, setError] = useState(null)
   // Draft: 'idle' (nothing to say), 'saving', 'saved' or 'failed'.
   const [draft, setDraft] = useState('idle')
+  const draftNow = useRef(draft); draftNow.current = draft
   const loaded = useRef(false) // do not save until the stored draft has been read
   const lastSaved = useRef('')
 
@@ -34,20 +37,20 @@ export function Composer({ today, onPublished }) {
   useEffect(() => {
     if (!loaded.current || body === lastSaved.current) return
     store.set(DRAFT_KEY, body || null)
-    setDraft('saving')
+    // Not on every keystroke: asking React to set the same value over and over while
+    // typing fast adds up to its limit on back-to-back updates.
+    if (draftNow.current !== 'saving') setDraft('saving')
     const t = setTimeout(() => {
       api.saveDraft(body).then(() => { lastSaved.current = body; setDraft(body.trim() ? 'saved' : 'idle') }).catch(() => setDraft('failed'))
     }, 700)
     return () => clearTimeout(t)
   }, [body])
 
-  // The writing area fills the window (see .dock in the styles) and scrolls inside itself.
-  const box = useRef(null)
 
   if (!today) return <div className="composer" aria-busy="true" />
   if (today.hasPosted) return <p className="posted-note">{today.streak >= 2 ? `You posted today. That is ${today.streak} days in a row.` : 'You posted today. See you tomorrow.'}</p>
 
-  const words = countWords(body)
+  const words = countWords(plainText(body))
   const ready = words >= MIN_WORDS && words <= MAX_WORDS
   const over = words > MAX_WORDS
   const toGo = MIN_WORDS - words
@@ -74,8 +77,8 @@ export function Composer({ today, onPublished }) {
 
   return (
     <form className="composer" onSubmit={publish}>
-      <label htmlFor="post-body" className="sr-only">Your post</label>
-      <textarea id="post-body" ref={box} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Start anywhere." rows={4} />
+      {/* The writing area fills the window (see .dock in the styles) and scrolls inside itself. */}
+      <Editor id="post-body" label="Your post" value={body} onChange={setBody} placeholder="Start anywhere." />
       <p className="composer-note">You can delete a post later, but not edit it.</p>
       <div className="composer-foot">
         <p className="draft-status" role="status">
@@ -113,7 +116,7 @@ export function ComposeDock({ today, onPublished }) {
     document.documentElement.classList.add('writing-open')
     const escape = (e) => e.key === 'Escape' && setOpen(false)
     document.addEventListener('keydown', escape)
-    const t = setTimeout(() => (panel.current?.querySelector('textarea') || panel.current?.querySelector('.dock-close'))?.focus(), 60)
+    const t = setTimeout(() => (panel.current?.querySelector('.editor') || panel.current?.querySelector('.dock-close'))?.focus(), 60)
     return () => { document.documentElement.classList.remove('writing-open'); document.removeEventListener('keydown', escape); clearTimeout(t) }
   }, [open])
 

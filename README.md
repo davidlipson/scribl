@@ -30,6 +30,14 @@ With no `.env.local` the app runs in **demo mode** on in-memory sample data
    Authentication > Emails > SMTP Settings. Supabase's built-in sender is for
    testing only: a couple of emails an hour, and only to your own project team.
 
+## Formatting in posts
+
+Posts are stored as plain text with three Markdown-style marks: `**bold**`,
+`*italic*`, `__underline__` (`***both***` for bold italic). The writing box
+(`src/components/Editor.jsx`) shows the formatted result and applies marks with
+Cmd/Ctrl + B, I, U or its three buttons; `src/lib/rich.js` converts both ways.
+Line breaks and leading spaces are kept as typed. Pasting brings in words only.
+
 ## Invite links
 
 Everyone has an invite link, `https://your-site/#invite-<handle>`: "Invite friends"

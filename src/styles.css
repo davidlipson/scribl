@@ -275,8 +275,9 @@ html.writing-open { overflow: hidden; }
 .dock.is-open { opacity: 1; visibility: visible; transform: none; transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.22s; }
 .dock-page { width: min(720px, 100%); height: 100%; display: flex; flex-direction: column; gap: 18px; padding: clamp(18px, 4vh, 44px) clamp(18px, 5vw, 32px) clamp(14px, 3vh, 28px); }
 .dock .composer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.dock .composer textarea { flex: 1; min-height: 0; max-height: none; height: auto; background: none; box-shadow: none; border-radius: 0; padding: 4px 0; font-size: 1.125rem; }
-.dock .composer textarea:focus { box-shadow: none; }
+.dock .editor-wrap { flex: 1; min-height: 0; }
+.dock .editor { flex: 1; min-height: 0; max-height: none; background: none; box-shadow: none; border-radius: 0; padding: 4px 0; font-size: 1.125rem; }
+.dock .editor:focus { box-shadow: none; }
 .dock .posted-note { margin: auto 0; text-align: center; font-size: 1.0625rem; }
 .dock .question { font-size: clamp(1.5rem, 4vw, 2rem); }
 .dock-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -285,9 +286,19 @@ html.writing-open { overflow: hidden; }
 .question { font-size: 1.375rem; line-height: 1.2; font-weight: 500; letter-spacing: -0.02em; }
 .posted-note { color: var(--muted); padding: 8px 0 6px; }
 .composer { display: grid; gap: 14px; }
-.composer textarea { width: 100%; min-height: 132px; max-height: min(44vh, calc(12 * 1.75em + 46px)); overflow-y: auto; resize: none; background: var(--surface); border: 0; border-radius: 20px; outline: none; box-shadow: 0 0 0 1px var(--line); padding: 22px 26px; font-size: 1.0625rem; line-height: 1.75; transition: box-shadow 0.3s; }
-.composer textarea:focus { box-shadow: 0 0 0 1px var(--muted); }
-.composer textarea::placeholder { color: var(--muted); }
+/* The writing box: a formatted text area (see components/Editor.jsx) with three small format buttons under it. */
+.editor-wrap { display: flex; flex-direction: column; gap: 10px; }
+.editor { width: 100%; min-height: 132px; max-height: min(44vh, calc(12 * 1.75em + 46px)); overflow-y: auto;  background: var(--surface); border: 0; border-radius: 20px; outline: none; box-shadow: 0 0 0 1px var(--line); padding: 22px 26px; font-size: 1.0625rem; line-height: 1.75; transition: box-shadow 0.3s;  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: text; }
+.editor:focus { box-shadow: 0 0 0 1px var(--muted); }
+.editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.editor b, .editor strong, .post-body strong { font-weight: 700; }
+.editor-tools { display: flex; gap: 4px; }
+.editor-tool { width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; border-radius: 9px; color: var(--muted); font-size: 0.9375rem; line-height: 1; transition: background 0.2s, color 0.2s; }
+.editor-tool:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.editor-tool.is-on { color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.editor-tool.is-b { font-weight: 700; }
+.editor-tool.is-i { font-style: italic; font-family: Georgia, 'Times New Roman', serif; }
+.editor-tool.is-u { text-decoration: underline; text-underline-offset: 3px; }
 .composer-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .draft-status { color: var(--muted); font-size: 0.875rem; min-height: 1.4em; }
 /* The publish button doubles as the word-count progress. */

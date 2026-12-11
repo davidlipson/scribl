@@ -1,3 +1,4 @@
+import { plainText } from './rich.js'
 // Draws one post as a 1080x1920 picture for an Instagram story.
 import { QUESTION } from '../data/index.js'
 import { longDate } from './util.js'
@@ -65,7 +66,7 @@ function roundRect(ctx, x, y, w, h, r) {
 function wrap(ctx, text, width, maxLines) {
   const lines = []
   let cut = false
-  const paragraphs = text.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const paragraphs = plainText(text).split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)
   // A paragraph gap is half a line tall, so two of them use up one line.
   const used = () => lines.reduce((n, l) => n + (l === '' ? 0.5 : 1), 0)
   outer: for (const [i, para] of paragraphs.entries()) {
