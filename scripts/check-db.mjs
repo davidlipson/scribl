@@ -24,6 +24,7 @@ await db.exec(`
 `)
 await db.exec(read('../supabase/migrations/0001_init.sql'))
 await db.exec(read('../supabase/migrations/0002_harden.sql'))
+await db.exec(read('../supabase/migrations/0003_reserved_handles.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -68,6 +69,11 @@ ok('profile stats', prof.following_count === 5 && prof.post_count === 5, JSON.st
 
 await db.query(`update profiles set color_mode = 'vibrant' where id = $1`, [noor])
 ok('colour mode saved on the profile', (await one(`select color_mode from profile_stats where username = 'noor'`)).color_mode === 'vibrant')
+ok('handles containing "scribl" are refused', await fails(`update profiles set username = 'scribl' where id = $1`, [noor])
+  && await fails(`update profiles set username = 'thescriblteam' where id = $1`, [noor]))
+await db.query(`update profiles set username = 'noor2' where id = $1`, [noor])
+await db.query(`update profiles set username = 'noor', bio = bio where id = $1`, [noor])
+ok('other handle changes still work', (await one('select username from profiles where id = $1', [noor])).username === 'noor')
 ok('unknown colour mode rejected', await fails(`update profiles set color_mode = 'neon' where id = $1`, [noor]))
 
 // Row level security, as the signed-in role. Noor does not follow Jude

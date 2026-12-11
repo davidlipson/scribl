@@ -175,7 +175,7 @@ export function createMockApi() {
   // ---- accounts
 
   const newAccount = (email) => {
-    let username = (email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16)) || 'writer'
+    let username = (email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '').replace(/scribl/g, '').slice(0, 16)) || 'writer'
     if (username.length < 2) username = 'writer'
     const base = username
     for (let n = 1; byName[username]; n++) username = `${base}${n}`
@@ -188,6 +188,7 @@ export function createMockApi() {
   const saveProfile = ({ displayName, username, bio, isPrivate }, extra) => {
     const me = byId[meId]
     if (!/^[a-z0-9]{2,20}$/.test(username)) throw new Error('Handles are 2 to 20 lowercase letters or numbers.')
+    if (username !== me.username && username.includes('scribl')) throw new Error('Handles cannot include "scribl". Choose another.')
     if (username !== me.username && byName[username]) throw new Error(`@${username} is taken.`)
     if (!displayName.trim()) throw new Error('Add a name.')
     delete byName[me.username]

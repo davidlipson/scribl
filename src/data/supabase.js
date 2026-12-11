@@ -95,6 +95,7 @@ export function createSupabaseApi(url, key) {
   const saveProfile = async (fields, username) => {
     const { error } = await sb.from('profiles').update(fields).eq('id', meId)
     if (error?.code === '23505') throw new Error(`@${username} is taken.`)
+    if (error?.code === 'SCRBL') throw new Error('Handles cannot include "scribl". Choose another.')
     if (error?.code === '23514') throw new Error('Handles are 2 to 20 lowercase letters or numbers, names up to 60 characters, bios up to 200.')
     if (error) throw new Error(error.message)
     return myProfile()
