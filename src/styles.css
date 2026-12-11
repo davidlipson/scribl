@@ -485,6 +485,9 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .is-phone .modal-bar:has(.comment-form:focus-within) .heart-btn { max-width: 0; padding-inline: 0; margin-right: -10px; opacity: 0; overflow: hidden; box-shadow: none; pointer-events: none; }
 .modal-bar .comment-form .btn { padding: 8px 14px; }
 .modal-scroll { --pad: clamp(24px, 5vw, 48px); overflow-y: auto; padding: var(--pad); display: grid; gap: 22px; width: 100%; align-content: start; }
+/* The open post scrolls without showing a scroll bar. */
+.modal-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.modal-scroll::-webkit-scrollbar { display: none; }
 /* The header stays put while the post scrolls underneath it. It stretches to
    the card's edges and frosts whatever passes behind. */
 .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; position: sticky; top: calc(var(--pad) * -1); z-index: 3; margin: calc(var(--pad) * -1) calc(var(--pad) * -1) -8px; padding: var(--pad) var(--pad) 14px; background: var(--modal-head); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
