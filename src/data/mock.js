@@ -289,7 +289,7 @@ export function createMockApi() {
       const n = countWords(body)
       if (n < MIN_WORDS || n > MAX_WORDS) throw new Error(`Posts are ${MIN_WORDS} to ${MAX_WORDS} words. This one is ${n}.`)
       if (posts.some((p) => p.authorId === meId && p.day === day)) throw new Error('You already posted today. Come back tomorrow.')
-      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.trim() }
+      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd() }
       posts.push(post)
       wroteHere = true
       delete drafts[meId]

@@ -479,6 +479,8 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; position: sticky; top: calc(var(--pad) * -1); z-index: 3; margin: calc(var(--pad) * -1) calc(var(--pad) * -1) -8px; padding: var(--pad) var(--pad) 14px; background: var(--modal-head); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 /* the close button sits on the same line as the author's name */
 .modal-close { flex: none; margin: -5px -8px 0 0; }
+/* Each paragraph keeps the writer's own line breaks and indentation. */
+.post-body p { white-space: pre-wrap; tab-size: 4; overflow-wrap: anywhere; }
 .post-body { font-size: 1.0625rem; line-height: 1.75; display: grid; gap: 1.1em; max-width: 62ch; color: color-mix(in srgb, var(--ink) 86%, transparent); }
 .modal-actions { padding-top: 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 /* Delete: quiet until pressed once, then it asks before doing it. */

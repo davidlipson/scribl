@@ -178,7 +178,7 @@ export function createSupabaseApi(url, key) {
     },
     // The database sets the day and the time zone from my profile.
     async createPost({ body }) {
-      const row = check(await sb.from('posts').insert({ author_id: meId, body: body.trim() }).select('id').single())
+      const row = check(await sb.from('posts').insert({ author_id: meId, body: body.replace(/^(\s*\n)+/, '').trimEnd() }).select('id').single())
       return (await toPosts([check(await sb.from('feed_posts').select('*').eq('id', row.id).single())]))[0]
     },
 
