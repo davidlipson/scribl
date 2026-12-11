@@ -608,10 +608,12 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 
 /* Who liked your post: up to three small avatars fan out above the heart,
    one after another, and open the full list when pressed. */
-.likers { position: relative; display: inline-flex; flex: none; }
+/* no text selection or long-press menu, so holding the heart is free to show who liked */
+.likers { position: relative; display: inline-flex; flex: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .likers-fan { position: absolute; left: 50%; bottom: 100%; z-index: 5; display: flex; justify-content: center; padding: 6px 10px 12px; margin: 0; border: 0; background: none; transform: translateX(-50%); cursor: pointer; }
-.likers-face { position: relative; display: grid; margin: 0 -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--page), 0 6px 14px rgba(20, 22, 30, 0.18); transform: translate(var(--shift), var(--drop)) rotate(var(--turn)) scale(var(--grow)); animation: liker-pop 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) both; animation-delay: calc(var(--i) * 0.12s); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+.likers-face { position: relative; display: grid; margin: 0 -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--page), 0 6px 14px rgba(20, 22, 30, 0.18); transform: translate(var(--shift), var(--drop)) rotate(var(--turn)) scale(var(--grow)); animation: liker-pop 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; animation-delay: calc(var(--i) * 0.12s); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
 .likers-face:nth-child(2) { z-index: 1; }
+/* Once it has popped in, the animation lets go (fill: backwards), so only this rule sizes a circle. */
 /* the one you point at grows a little, straightens up and comes to the front; the others step aside */
 .likers-face.is-hot { z-index: 2; transform: translate(0, calc(var(--drop) - 4px)) rotate(0deg) scale(var(--grow)); }
 .likers-face .avatar { background: var(--page); background-image: linear-gradient(var(--avatar), var(--avatar)); }

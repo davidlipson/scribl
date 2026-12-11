@@ -4,7 +4,8 @@ import { api } from '../data/index.js'
 import { Avatar } from './ui.jsx'
 
 // Wraps the heart button on an opened post. On your own posts, pointing at
-// the heart (or, on a touch screen, simply opening the post) fans out up to
+// the heart with a mouse, or pressing and holding it (the only way on a touch
+// screen, where a plain tap still just likes), fans out up to
 // three small circles, popping up one after another: the people who liked it,
 // or with more than three likes, two of them and a "+N" for the rest. Pointing
 // at (or pressing) one makes it grow a little and nudges the others aside;
@@ -15,10 +16,30 @@ export function Likers({ post, onNavigate, children }) {
   const [show, setShow] = useState(false)
   const [open, setOpen] = useState(false)
   const [hot, setHot] = useState(null) // which circle is pointed at
-  const touch = useRef(typeof matchMedia === 'function' && matchMedia('(hover: none)').matches).current
+  const wrap = useRef(null)
+  const timer = useRef(null)
+  const held = useRef(false) // the press just released was a hold, so it must not also like
+
+  // Press and hold the heart: after a moment the circles appear instead of a like.
+  const HOLD_MS = 420
+  const press = (e) => {
+    if (e.target.closest('.likers-fan')) return
+    held.current = false
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => { held.current = true; setShow(true); navigator.vibrate?.(8) }, HOLD_MS)
+  }
+  const release = () => clearTimeout(timer.current)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  // Opened by holding on a touch screen, they stay until you tap somewhere else.
+  useEffect(() => {
+    if (!show) return
+    const outside = (e) => { if (e.pointerType !== 'mouse' && !wrap.current?.contains(e.target)) setShow(false) }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [show])
 
   // Who liked it: fetched the first time it is needed, and again when the count changes.
-  const wanted = mine && (show || touch || open)
+  const wanted = mine && (show || open)
   useEffect(() => { setPeople(null) }, [post.id, post.heartCount])
   useEffect(() => {
     if (!wanted || people) return
@@ -32,12 +53,15 @@ export function Likers({ post, onNavigate, children }) {
   const all = people || []
   // Always at most three circles: three people, or two people and the count of the rest.
   const faces = all.length > 3 ? [...all.slice(0, 2), { id: 'more', more: all.length - 2 }] : all
-  const fanned = (show || touch) && faces.length > 0
+  const fanned = show && faces.length > 0
 
   return (
-    <span className="likers"
+    <span className="likers" ref={wrap}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setShow(true)}
-      onPointerLeave={(e) => e.pointerType === 'mouse' && setShow(false)}>
+      onPointerLeave={(e) => { release(); if (e.pointerType === 'mouse') setShow(false) }}
+      onPointerDown={press} onPointerUp={release} onPointerCancel={release}
+      onClickCapture={(e) => { if (held.current && !e.target.closest('.likers-fan')) { held.current = false; e.preventDefault(); e.stopPropagation() } }}
+      onContextMenu={(e) => e.preventDefault()}>
       {children}
       {fanned && (
         <button type="button" className="likers-fan" onClick={() => setOpen(true)} onPointerLeave={() => setHot(null)}
@@ -56,7 +80,7 @@ export function Likers({ post, onNavigate, children }) {
           })}
         </button>
       )}
-      {open && <LikersDialog post={post} people={people} onClose={() => setOpen(false)} onNavigate={onNavigate} />}
+      {open && <LikersDialog post={post} people={people} onClose={() => { setOpen(false); setShow(false); setHot(null) }} onNavigate={onNavigate} />}
     </span>
   )
 }
