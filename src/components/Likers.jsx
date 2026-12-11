@@ -5,13 +5,16 @@ import { Avatar } from './ui.jsx'
 
 // Wraps the heart button on an opened post. On your own posts, pointing at
 // the heart (or, on a touch screen, simply opening the post) fans out up to
-// three small avatars of people who liked it, popping up one after another.
-// Pressing the fan opens the full list. On anyone else's post this adds nothing.
+// three small circles, popping up one after another: the people who liked it,
+// or with more than three likes, two of them and a "+N" for the rest. Pointing
+// at (or pressing) one makes it grow a little and nudges the others aside;
+// pressing any of them opens the full list. On anyone else's post this adds nothing.
 export function Likers({ post, onNavigate, children }) {
   const mine = post.author.isMe && post.heartCount > 0
   const [people, setPeople] = useState(null)
   const [show, setShow] = useState(false)
   const [open, setOpen] = useState(false)
+  const [hot, setHot] = useState(null) // which circle is pointed at
   const touch = useRef(typeof matchMedia === 'function' && matchMedia('(hover: none)').matches).current
 
   // Who liked it: fetched the first time it is needed, and again when the count changes.
@@ -26,7 +29,9 @@ export function Likers({ post, onNavigate, children }) {
   useEffect(() => { setOpen(false); setShow(false) }, [post.id])
 
   if (!mine) return children
-  const faces = (people || []).slice(0, 3)
+  const all = people || []
+  // Always at most three circles: three people, or two people and the count of the rest.
+  const faces = all.length > 3 ? [...all.slice(0, 2), { id: 'more', more: all.length - 2 }] : all
   const fanned = (show || touch) && faces.length > 0
 
   return (
@@ -35,11 +40,20 @@ export function Likers({ post, onNavigate, children }) {
       onPointerLeave={(e) => e.pointerType === 'mouse' && setShow(false)}>
       {children}
       {fanned && (
-        <button type="button" className="likers-fan" style={{ '--n': faces.length }} onClick={() => setOpen(true)}
+        <button type="button" className="likers-fan" onClick={() => setOpen(true)} onPointerLeave={() => setHot(null)}
           aria-label={`See who liked this post (${post.heartCount})`}>
-          {faces.map((p, i) => (
-            <span key={p.id} className="likers-face" style={{ '--i': i, '--turn': `${(i - (faces.length - 1) / 2) * 13}deg`, '--drop': `${Math.abs(i - (faces.length - 1) / 2) * 5}px` }}><Avatar user={p} size={30} /></span>
-          ))}
+          {faces.map((p, i) => {
+            const mid = (faces.length - 1) / 2
+            const style = {
+              '--i': i, '--turn': `${(i - mid) * 13}deg`, '--drop': `${Math.abs(i - mid) * 5}px`,
+              '--shift': hot === null || hot === i ? '0px' : `${i < hot ? -7 : 7}px`, '--grow': hot === i ? 1.22 : 1,
+            }
+            return (
+              <span key={p.id} className={`likers-face${hot === i ? ' is-hot' : ''}`} style={style} onPointerEnter={() => setHot(i)} onPointerDown={() => setHot(i)}>
+                {p.more ? <span className="avatar likers-more" style={{ width: 30, height: 30 }}>+{p.more}</span> : <Avatar user={p} size={30} />}
+              </span>
+            )
+          })}
         </button>
       )}
       {open && <LikersDialog post={post} people={people} onClose={() => setOpen(false)} onNavigate={onNavigate} />}
