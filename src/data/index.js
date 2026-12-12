@@ -11,7 +11,7 @@
 //                   canRead (isMe || followState === 'following') }
 //                 Counts cover accepted follows only. postCount is 0 when canRead is false.
 //   post:         { id, day, body, createdAt, author (a profile),
-//                   postedFrom (short name of the time zone it was posted in, 'EST', 'GMT+1', or null),
+//                   postedFrom (the time it was posted, on the clock of the place it was posted from: '9:19 AM EST', or null),
 //                   heartCount, commentCount, heartedByMe }
 //   comment:      { id, body, createdAt, author (a profile) }
 //   notification: { id, kind ('follow' | 'follow_request' | 'request_accepted' | 'heart' | 'comment'),

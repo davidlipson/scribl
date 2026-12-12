@@ -10,11 +10,11 @@ const dayIn = (timeZone, date = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 const knownZone = (tz) => { try { dayIn(tz); return typeof tz === 'string' && !!tz } catch { return false } }
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Toronto'
-// The short name of a time zone on the day a post was written ('EST', 'GMT+1').
+// When a post was written, on the clock of the place it was written: '9:19 AM EST'.
 const zoneName = (tz, createdAt) => {
-  if (!tz) return null
+  if (!tz || !createdAt) return null
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(createdAt)).find((p) => p.type === 'timeZoneName')?.value ?? null
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(createdAt))
   } catch { return null }
 }
 const HOUR = 3600000

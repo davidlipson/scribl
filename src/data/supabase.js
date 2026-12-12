@@ -15,11 +15,11 @@ const toProfile = (r, meId) => {
     canRead: isMe || followState === 'following',
   }
 }
-// The short name of a time zone on the day a post was written ('EST', 'GMT+1').
+// When a post was written, on the clock of the place it was written: '9:19 AM EST'.
 const zoneName = (tz, createdAt) => {
-  if (!tz) return null
+  if (!tz || !createdAt) return null
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(createdAt)).find((p) => p.type === 'timeZoneName')?.value ?? null
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(createdAt))
   } catch { return null }
 }
 const isUuid = (s) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s || '')
