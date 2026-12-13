@@ -52,6 +52,9 @@ export function parseRoute(hash) {
   // A link to one post: #post-<author handle>-<post id>
   const post = h.match(/^post-([a-z0-9]+)-([A-Za-z0-9-]+)$/)
   if (post) return { name: 'post', username: post[1], postId: post[2] }
+  // The Unsubscribe link in a daily email.
+  const unsub = h.match(/^unsubscribe-([0-9a-f-]{36})$/i)
+  if (unsub) return { name: 'unsubscribe', token: unsub[1] }
   // An invite link (#invite-<handle>) shows the inviter's profile once you are in.
   const invite = h.match(/^invite-([a-z0-9]+)$/)
   if (invite) return { name: 'profile', username: invite[1] }

@@ -89,6 +89,27 @@ export function Profile({ username, today, version, note, onProfileSaved, onPost
 
 // Edit your own name, handle, bio and who can read you, in place of the
 // profile header text. Deleting the account lives at the bottom.
+// The daily email summary, on or off. Unlike the rest of the form it saves the
+// moment you flip it.
+function DailyEmailSwitch() {
+  const [on, setOn] = useState(null)
+  useEffect(() => { let live = true; api.getDailyEmail().then((v) => live && setOn(v)).catch(() => live && setOn(true)); return () => { live = false } }, [])
+  const flip = async () => {
+    const next = !on
+    setOn(next)
+    try { await api.setDailyEmail(next) } catch { setOn(!next) }
+  }
+  return (
+    <div className="switch-row">
+      <span>
+        <strong id="profile-daily-email">Daily email</strong>
+        <small id="profile-daily-email-help">A morning summary of likes and comments on your posts, and new posts from people you follow. Only sent when there is something new.</small>
+      </span>
+      <button type="button" className="switch" role="switch" aria-checked={!!on} disabled={on === null} aria-labelledby="profile-daily-email" aria-describedby="profile-daily-email-help" onClick={flip} />
+    </div>
+  )
+}
+
 function ProfileForm({ profile, onCancel, onSaved }) {
   const [displayName, setDisplayName] = useState(profile.displayName)
   const [username, setUsername] = useState(profile.username)
@@ -122,6 +143,7 @@ function ProfileForm({ profile, onCancel, onSaved }) {
         <button type="button" className="switch" role="switch" aria-checked={isPrivate} aria-labelledby="profile-private" aria-describedby="profile-private-help"
           onClick={() => setIsPrivate((on) => !on)} />
       </div>
+      <DailyEmailSwitch />
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="profile-actions">
         <button className="btn btn-primary" disabled={busy || !displayName.trim() || username.length < 2}>{busy ? 'Saving' : 'Save'}</button>

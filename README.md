@@ -30,6 +30,20 @@ With no `.env.local` the app runs in **demo mode** on in-memory sample data
    Authentication > Emails > SMTP Settings. Supabase's built-in sender is for
    testing only: a couple of emails an hour, and only to your own project team.
 
+## The daily email
+
+Each morning at 8, on their own clock, people get a summary of the last 24
+hours: likes and comments on their posts, and new posts from people they
+follow. Nothing is sent when there is nothing new. Everyone can switch it off
+in the profile editor ("Daily email") or with the Unsubscribe link in the email
+(`#unsubscribe-<token>`, no sign-in needed).
+
+It runs inside the database (`0005_digest.sql`, scheduled hourly by
+`0006_digest_schedule.sql`) and sends through Resend. To turn sending on, add
+a Vault secret in Supabase named `resend_api_key` holding a Resend API key.
+Until that exists the hourly job does nothing. To see what someone would get:
+`select public.digest_email('<user id>', now() - interval '24 hours');`
+
 ## Formatting in posts
 
 Posts are stored as plain text with three Markdown-style marks: `**bold**`,

@@ -25,6 +25,7 @@ await db.exec(`
 await db.exec(read('../supabase/migrations/0001_init.sql'))
 await db.exec(read('../supabase/migrations/0002_harden.sql'))
 await db.exec(read('../supabase/migrations/0003_reserved_handles.sql'))
+await db.exec(read('../supabase/migrations/0005_digest.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -271,6 +272,44 @@ ok('someone you have asked drops out of the suggestions', (await follow(bo, noor
   && (await db.query('select id from suggested_people()')).rows.every((r) => r.id !== noor))
 
 // Deleting an account takes everything with it.
+// ---- the daily email
+await as(noor)
+await admin('insert into email_prefs (user_id) select id from profiles on conflict do nothing') // the seed is loaded with triggers off
+const prefs = await one('select daily_digest, token from email_prefs where user_id = $1', [noor])
+ok('everyone has email preferences, on by default', prefs?.daily_digest === true && !!prefs.token)
+ok('you see only your own', (await one('select count(*)::int n from email_prefs')).n === 1)
+await db.query('update email_prefs set token = gen_random_uuid(), last_day = current_date where user_id = $1', [noor]).catch(() => {})
+const after = await one('select token, last_day from email_prefs where user_id = $1', [noor])
+ok('you cannot change your token or the sent marker', after.token === prefs.token && after.last_day === null)
+ok('nor read the email content function directly', await fails(`select digest_email($1, now() - interval '1 day')`, [noor]))
+const fan = await signUp('digestfan'), writer = await signUp('digestwriter')
+await admin(`update profiles set display_name = 'Maya Okafor' where id = $1`, [fan]); await admin(`update profiles set display_name = 'Theo Lindqvist' where id = $1`, [writer])
+await as(fan); await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [fan, writer])
+await as(writer)
+const dpost = (await one('insert into posts (author_id, body) values ($1, $2) returning id', [writer, '**Bold opening** and then ' + Array.from({ length: 120 }, () => 'word').join(' ')])).id
+await as(fan)
+await db.query('insert into hearts (post_id, user_id) values ($1, $2)', [dpost, fan])
+await db.query('insert into comments (post_id, author_id, body) values ($1, $2, $3)', [dpost, fan, 'Lovely <b>one</b> & more'])
+await as(writer); await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [writer, fan])
+await as(fan); await db.query('insert into posts (author_id, body) values ($1, $2)', [fan, 'The ward was quiet at four, which is its own kind of loud. ' + Array.from({ length: 110 }, () => 'word').join(' ')])
+const forFan = await admin(`select digest_email($1, now() - interval '1 day') as m`, [fan])
+ok('a follower\'s email lists the new post, without formatting marks', forFan.m?.subject === 'Your day on scribl: 1 new post' && forFan.m.html.includes('Bold opening and then') && !forFan.m.html.includes('**') && forFan.m.html.includes('/#post-digestwriter-' + dpost), forFan.m?.subject)
+const forWriter = await admin(`select digest_email($1, now() - interval '1 day') as m`, [writer])
+ok('the writer\'s email has the like and the comment, safely escaped', forWriter.m?.subject === 'Your day on scribl: 1 like, 1 comment, 1 new post' && forWriter.m.html.includes('Lovely &lt;b&gt;one&lt;/b&gt; &amp; more') && forWriter.m.html.includes('from Maya Okafor'), forWriter.m?.subject)
+ok('every email carries an unsubscribe link', /#unsubscribe-[0-9a-f-]{36}/.test(forWriter.m.html) && /#unsubscribe-[0-9a-f-]{36}/.test(forWriter.m.text))
+ok('nothing in the window means no email', (await admin(`select digest_email($1, now() + interval '1 hour') as m`, [writer])).m === null)
+ok('with no sending key, the hourly job does nothing', (await admin('select send_due_digests(extract(hour from now() at time zone \'America/Toronto\')::int) as n')).n === 0)
+const wtoken = (await admin('select token from email_prefs where user_id = $1', [writer])).token
+await db.exec(`set role anon; set request.jwt.claim.sub = ''`)
+ok('the unsubscribe link works without signing in', (await one('select unsubscribe_digest($1) as done', [wtoken])).done === true && (await one('select unsubscribe_digest(gen_random_uuid()) as done')).done === false)
+await db.exec(`set role authenticated`); await as(writer)
+ok('and switches the email off', (await one('select daily_digest from email_prefs where user_id = $1', [writer])).daily_digest === false)
+await db.query('update email_prefs set daily_digest = true where user_id = $1', [writer])
+ok('you can switch it back on yourself', (await one('select daily_digest from email_prefs where user_id = $1', [writer])).daily_digest === true)
+await admin(`select digest_email($1, now() - interval '1 day') as m`, [writer]).then(async (r) => { const fs = await import('node:fs'); fs.writeFileSync('/tmp/digest-sample.html', r.m.html.replace('Lovely &lt;b&gt;one&lt;/b&gt; &amp; more', 'This is the part of the job I am worst at too.').replace(/(word ){20,}word/, 'The night shift has a rhythm you only hear after a few years of it')) })
+await admin('delete from auth.users where id in ($1, $2)', [fan, writer])
+await as(noor)
+
 await db.exec(`set role anon`)
 ok('delete_my_account() is for signed-in users only', await fails('select delete_my_account()'))
 await db.exec('set role authenticated')

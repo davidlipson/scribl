@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './data/index.js'
 import { usePhone, useRoute, captureInvite, invitedBy, clearInvite } from './lib/util.js'
-import { Auth, NewPassword } from './components/Auth.jsx'
+import { Auth, NewPassword, Unsubscribe } from './components/Auth.jsx'
 import { AccountMenu } from './components/AccountMenu.jsx'
 import { ModeSwitch, useColorMode } from './components/ModeSwitch.jsx'
 import { Browse, LinkedPost } from './components/Feed.jsx'
@@ -89,6 +89,8 @@ export default function App() {
   // Deleting today's post frees today up again, so re-read today's status.
   const postDeleted = () => { setToast('Post deleted'); api.today().then(setToday).catch(() => {}) }
 
+  // The Unsubscribe link in a daily email, signed in or not.
+  if (route.name === 'unsubscribe') return <Unsubscribe token={route.token} />
   if (user === undefined) return <div className="boot" aria-busy="true" />
   if (recovering && user) return <NewPassword onDone={() => setRecovering(false)} />
   if (!user) return <Auth />

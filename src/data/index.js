@@ -20,6 +20,8 @@
 //
 //   listHearts(postId)   -> [profile]   who hearted a post, newest first
 //
+//   getDailyEmail() -> boolean, setDailyEmail(on), unsubscribeDailyEmail(token) -> boolean   the daily email summary
+//
 // Signing in is by email and password:
 //   signIn({ email, password })          throws 'Wrong email or password.', or an error with code 'unconfirmed'
 //   signUp({ email, password })          -> { needsConfirmation }  true when a confirmation email was sent instead of signing in

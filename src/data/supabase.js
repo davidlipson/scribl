@@ -150,6 +150,14 @@ export function createSupabaseApi(url, key) {
     async signOut() { await sb.auth.signOut() },
     // Everything of mine goes with the account. The session is only dropped on
     // this device, because the server no longer knows it.
+    // The daily email summary: on unless switched off.
+    async getDailyEmail() {
+      const row = check(await sb.from('email_prefs').select('daily_digest').eq('user_id', meId).maybeSingle())
+      return row ? row.daily_digest : true
+    },
+    async setDailyEmail(on) { check(await sb.from('email_prefs').update({ daily_digest: on }).eq('user_id', meId)) },
+    // From the link in an email: works without signing in. True if the link was good.
+    async unsubscribeDailyEmail(token) { return !!check(await sb.rpc('unsubscribe_digest', { t: token })) },
     async deleteAccount() {
       check(await sb.rpc('delete_my_account'))
       await sb.auth.signOut({ scope: 'local' })

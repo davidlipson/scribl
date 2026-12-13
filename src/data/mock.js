@@ -59,6 +59,7 @@ export function createMockApi() {
   // email -> { id, password }. Noor is the one seeded person you can sign in as.
   const logins = new Map([[DEMO_LOGIN.email, { id: noorId, password: DEMO_LOGIN.password }]])
   const recoveryListeners = new Set()
+  let dailyEmail = true
   let nextId = 1000 // ids for things made in this session (deleting must not free up an id)
   let meId = noorId
   let wroteHere = false
@@ -245,6 +246,10 @@ export function createMockApi() {
       for (const login of logins.values()) if (login.id === meId) login.password = password
     },
     async signOut() { meId = null; announce(null) },
+    // The daily email summary. The demo sends no email; it only remembers the switch.
+    getDailyEmail: () => wait(dailyEmail),
+    setDailyEmail: (on) => wait(void (dailyEmail = on)),
+    unsubscribeDailyEmail: () => wait(true),
     async deleteAccount() {
       const id = meId
       for (const p of posts.filter((x) => x.authorId === id)) removePost(p.id)

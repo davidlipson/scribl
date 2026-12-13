@@ -165,6 +165,38 @@ export function Auth() {
   )
 }
 
+// Reached from the Unsubscribe link in a daily email (#unsubscribe-<token>).
+// It works whether or not you are signed in.
+export function Unsubscribe({ token }) {
+  const [state, setState] = useState('working') // 'working' | 'done' | 'bad'
+  useEffect(() => {
+    let live = true
+    api.unsubscribeDailyEmail(token).then((ok) => live && setState(ok ? 'done' : 'bad')).catch(() => live && setState('bad'))
+    return () => { live = false }
+  }, [token])
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <p className="wordmark wordmark-big">scribl</p>
+        {state === 'working' && <h1 aria-busy="true">One moment.</h1>}
+        {state === 'done' && (
+          <>
+            <h1>You are unsubscribed.</h1>
+            <p className="auth-lede">You will not get the daily email any more. You can switch it back on in your profile at any time.</p>
+          </>
+        )}
+        {state === 'bad' && (
+          <>
+            <h1>That link did not work.</h1>
+            <p className="auth-lede">It may be incomplete. You can switch the daily email off in your profile instead: open your profile, press the pencil on your picture, and turn off Daily email.</p>
+          </>
+        )}
+        <p className="auth-switch"><a className="link" href="#home">Go to scribl</a></p>
+      </div>
+    </main>
+  )
+}
+
 // Reached from the link in a reset email: choose the new password.
 export function NewPassword({ onDone }) {
   const [password, setPassword] = useState('')
