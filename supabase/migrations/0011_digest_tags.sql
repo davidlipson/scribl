@@ -1,0 +1,140 @@
+-- The daily email also says when you were tagged: at most three, then a count.
+-- An email now goes out when a tag was the only thing that happened.
+
+-- What happened for one person between two moments.
+create or replace function public.digest_for(uid uuid, since timestamptz, until timestamptz) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'likes', (select count(*) from hearts h join posts p on p.id = h.post_id
+        where p.author_id = uid and h.user_id <> uid and h.created_at >= since and h.created_at < until),
+    'likers', coalesce((select jsonb_agg(name order by at desc) from (
+        select pr.display_name as name, max(h.created_at) as at
+        from hearts h join posts p on p.id = h.post_id join profiles pr on pr.id = h.user_id
+        where p.author_id = uid and h.user_id <> uid and h.created_at >= since and h.created_at < until
+        group by pr.id, pr.display_name) x), '[]'::jsonb),
+    'comment_count', (select count(*) from comments c join posts p on p.id = c.post_id
+        where p.author_id = uid and c.author_id <> uid and c.created_at >= since and c.created_at < until),
+    'comments', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'body', body, 'post_id', post_id) order by at desc) from (
+        select pr.display_name as name, post_excerpt(c.body, 140) as body, c.post_id, c.created_at as at
+        from comments c join posts p on p.id = c.post_id join profiles pr on pr.id = c.author_id
+        where p.author_id = uid and c.author_id <> uid and c.created_at >= since and c.created_at < until
+        order by c.created_at desc limit 2) x), '[]'::jsonb),
+    'post_count', (select count(*) from posts p join follows f on f.following_id = p.author_id
+        where f.follower_id = uid and f.status = 'accepted' and p.created_at >= since and p.created_at < until),
+    'posts', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'username', username, 'excerpt', excerpt, 'id', id) order by at desc) from (
+        select pr.display_name as name, pr.username, post_excerpt(p.body) as excerpt, p.id, p.created_at as at
+        from posts p join follows f on f.following_id = p.author_id join profiles pr on pr.id = p.author_id
+        where f.follower_id = uid and f.status = 'accepted' and p.created_at >= since and p.created_at < until
+        order by p.created_at desc limit 3) x), '[]'::jsonb),
+    -- Tags: the notifications already hold who was told, and only people who can read the post are.
+    'tag_count', (select count(*) from notifications n
+        where n.recipient_id = uid and n.kind = 'mention' and n.created_at >= since and n.created_at < until),
+    'tags', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'author', author, 'username', username, 'own', own, 'post_id', post_id) order by at desc) from (
+        select ac.display_name as name, au.display_name as author, au.username, (n.actor_id = p.author_id) as own, p.id as post_id, n.created_at as at
+        from notifications n join posts p on p.id = n.post_id join profiles ac on ac.id = n.actor_id join profiles au on au.id = p.author_id
+        where n.recipient_id = uid and n.kind = 'mention' and n.created_at >= since and n.created_at < until
+        order by n.created_at desc limit 3) x), '[]'::jsonb)
+  )
+$$;
+revoke execute on function public.digest_for(uuid, timestamptz, timestamptz) from public, anon, authenticated;
+
+-- The email itself: { subject, html, text }, or null when there is nothing to say.
+create or replace function public.digest_email(uid uuid, since timestamptz, until timestamptz default now()) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  d jsonb := digest_for(uid, since, until);
+  likes int := (d ->> 'likes')::int;
+  ncomments int := (d ->> 'comment_count')::int;
+  nposts int := (d ->> 'post_count')::int;
+  ntags int := (d ->> 'tag_count')::int;
+  me text := (select username from profiles where id = uid);
+  tok uuid := (select token from email_prefs where user_id = uid);
+  site text := site_url();
+  unsub text;
+  parts text[] := '{}';
+  subject text;
+  html text := '';
+  txt text := '';
+  names text;
+  n int;
+  r jsonb;
+  muted constant text := 'color:#6b7280;';
+  h2 constant text := 'margin:28px 0 10px;font-size:13px;font-weight:600;letter-spacing:0.02em;color:#6b7280;';
+begin
+  if likes + ncomments + nposts + ntags = 0 or tok is null then return null; end if;
+  unsub := site || '/#unsubscribe-' || tok;
+
+  if likes > 0 then parts := parts || (likes || case when likes = 1 then ' like' else ' likes' end); end if;
+  if ncomments > 0 then parts := parts || (ncomments || case when ncomments = 1 then ' comment' else ' comments' end); end if;
+  if ntags > 0 then parts := parts || (ntags || case when ntags = 1 then ' tag' else ' tags' end); end if;
+  if nposts > 0 then parts := parts || (nposts || case when nposts = 1 then ' new post' else ' new posts' end); end if;
+  subject := 'Yesterday on scribl: ' || array_to_string(parts, ', ');
+
+  if likes + ncomments > 0 then
+    html := html || '<h2 style="' || h2 || '">On your writing</h2>';
+    txt := txt || E'ON YOUR WRITING\n';
+    if likes > 0 then
+      n := jsonb_array_length(d -> 'likers');
+      names := case
+        when n = 1 then d -> 'likers' ->> 0
+        when n = 2 then (d -> 'likers' ->> 0) || ' and ' || (d -> 'likers' ->> 1)
+        else (d -> 'likers' ->> 0) || ', ' || (d -> 'likers' ->> 1) || ' and ' || (n - 2) || case when n - 2 = 1 then ' other' else ' others' end end;
+      html := html || '<p style="margin:0 0 12px;"><strong>' || likes || case when likes = 1 then ' like' else ' likes' end || '</strong> <span style="' || muted || '">from ' || html_escape(names) || '</span></p>';
+      txt := txt || likes || case when likes = 1 then ' like' else ' likes' end || ' from ' || names || E'\n';
+    end if;
+    for r in select * from jsonb_array_elements(d -> 'comments') loop
+      html := html || '<p style="margin:0 0 10px;"><strong>' || html_escape(r ->> 'name') || '</strong> commented: “' || html_escape(r ->> 'body') || '” <a href="' || site || '/#post-' || me || '-' || (r ->> 'post_id') || '" style="color:#111827;">Reply</a></p>';
+      txt := txt || (r ->> 'name') || ' commented: "' || (r ->> 'body') || E'"\n';
+    end loop;
+    if ncomments > 2 then
+      html := html || '<p style="margin:0 0 10px;' || muted || '">and ' || (ncomments - 2) || case when ncomments - 2 = 1 then ' more comment</p>' else ' more comments</p>' end;
+    end if;
+    txt := txt || E'\n';
+  end if;
+
+  -- At most three tags, then a count of the rest.
+  if ntags > 0 then
+    html := html || '<h2 style="' || h2 || '">You were tagged</h2>';
+    txt := txt || E'YOU WERE TAGGED\n';
+    for r in select * from jsonb_array_elements(d -> 'tags') loop
+      names := case when (r ->> 'own')::boolean then 'their post' else (r ->> 'author') || '''s post' end;
+      html := html || '<p style="margin:0 0 10px;"><strong>' || html_escape(r ->> 'name') || '</strong> tagged you in ' || html_escape(names) || ' <a href="' || site || '/#post-' || (r ->> 'username') || '-' || (r ->> 'post_id') || '" style="color:#111827;">Read</a></p>';
+      txt := txt || (r ->> 'name') || ' tagged you in ' || names || E'\n' || site || '/#post-' || (r ->> 'username') || '-' || (r ->> 'post_id') || E'\n';
+    end loop;
+    if ntags > 3 then
+      html := html || '<p style="margin:0 0 10px;' || muted || '">and ' || (ntags - 3) || case when ntags - 3 = 1 then ' more tag</p>' else ' more tags</p>' end;
+    end if;
+    txt := txt || E'\n';
+  end if;
+
+  if nposts > 0 then
+    html := html || '<h2 style="' || h2 || '">New from people you follow</h2>';
+    txt := txt || E'NEW FROM PEOPLE YOU FOLLOW\n';
+    for r in select * from jsonb_array_elements(d -> 'posts') loop
+      html := html || '<div style="margin:0 0 12px;padding:16px 18px;border:1px solid #e5e7eb;border-radius:16px;">'
+        || '<div style="font-weight:600;margin-bottom:6px;">' || html_escape(r ->> 'name') || '</div>'
+        || '<div style="color:#374151;margin-bottom:8px;">' || html_escape(r ->> 'excerpt') || '</div>'
+        || '<a href="' || site || '/#post-' || (r ->> 'username') || '-' || (r ->> 'id') || '" style="color:#111827;font-weight:500;">Read the post</a></div>';
+      txt := txt || (r ->> 'name') || ': ' || (r ->> 'excerpt') || E'\n' || site || '/#post-' || (r ->> 'username') || '-' || (r ->> 'id') || E'\n\n';
+    end loop;
+    if nposts > 3 then
+      html := html || '<p style="margin:0 0 10px;' || muted || '">and ' || (nposts - 3) || ' more on <a href="' || site || '" style="color:#111827;">scribl</a></p>';
+    end if;
+  end if;
+
+  html := '<!doctype html><html><body style="margin:0;padding:0;background:#ffffff;">'
+    || '<div style="max-width:520px;margin:0 auto;padding:32px 22px 40px;font-family:-apple-system,BlinkMacSystemFont,''Segoe UI'',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#111827;">'
+    || '<a href="' || site || '" style="font-size:26px;font-weight:700;letter-spacing:-0.04em;color:#111827;text-decoration:none;">scribl</a>'
+    || '<p style="margin:6px 0 0;' || muted || '">Yesterday, in short.</p>'
+    || html
+    || '<p style="margin:26px 0 0;"><a href="' || site || '" style="display:inline-block;padding:11px 20px;border-radius:999px;background:#111827;color:#ffffff;text-decoration:none;font-weight:500;">Open scribl</a></p>'
+    || '<p style="margin:34px 0 0;font-size:13px;' || muted || '">You get this in the morning, only when something happened the day before. '
+    || '<a href="' || unsub || '" style="' || muted || '">Unsubscribe</a>, or switch it off in your profile.</p>'
+    || '</div></body></html>';
+  txt := E'scribl: yesterday, in short.\n\n' || txt || 'Open scribl: ' || site || E'\n\nUnsubscribe from this daily email: ' || unsub || E'\n';
+
+  return jsonb_build_object('subject', subject, 'html', html, 'text', txt, 'unsubscribe', unsub);
+end
+$$;
+revoke execute on function public.digest_email(uuid, timestamptz, timestamptz) from public, anon, authenticated;
+
