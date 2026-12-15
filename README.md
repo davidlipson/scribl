@@ -32,17 +32,18 @@ With no `.env.local` the app runs in **demo mode** on in-memory sample data
 
 ## The daily email
 
-Each morning at 8, on their own clock, people get a summary of the last 24
-hours: likes and comments on their posts, and new posts from people they
-follow. Nothing is sent when there is nothing new. Everyone can switch it off
+Each morning at 8, on their own clock, people get "Yesterday, in short": likes
+and comments on their posts and new posts from people they follow, for the day
+before (midnight to midnight, their time). It shows at most 2 comments and 3
+posts, with a count of the rest. Nothing is sent when there is nothing new. Everyone can switch it off
 in the profile editor ("Daily email") or with the Unsubscribe link in the email
 (`#unsubscribe-<token>`, no sign-in needed).
 
-It runs inside the database (`0005_digest.sql`, scheduled hourly by
+It runs inside the database (`0005_digest.sql` and `0007_digest_yesterday.sql`, scheduled hourly by
 `0006_digest_schedule.sql`) and sends through Resend. To turn sending on, add
 a Vault secret in Supabase named `resend_api_key` holding a Resend API key.
 Until that exists the hourly job does nothing. To see what someone would get:
-`select public.digest_email('<user id>', now() - interval '24 hours');`
+`select public.digest_email('<user id>', now() - interval '24 hours', now());`
 
 ## Formatting in posts
 

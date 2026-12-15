@@ -26,6 +26,7 @@ await db.exec(read('../supabase/migrations/0001_init.sql'))
 await db.exec(read('../supabase/migrations/0002_harden.sql'))
 await db.exec(read('../supabase/migrations/0003_reserved_handles.sql'))
 await db.exec(read('../supabase/migrations/0005_digest.sql'))
+await db.exec(read('../supabase/migrations/0007_digest_yesterday.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -293,11 +294,15 @@ await db.query('insert into comments (post_id, author_id, body) values ($1, $2, 
 await as(writer); await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [writer, fan])
 await as(fan); await db.query('insert into posts (author_id, body) values ($1, $2)', [fan, 'The ward was quiet at four, which is its own kind of loud. ' + Array.from({ length: 110 }, () => 'word').join(' ')])
 const forFan = await admin(`select digest_email($1, now() - interval '1 day') as m`, [fan])
-ok('a follower\'s email lists the new post, without formatting marks', forFan.m?.subject === 'Your day on scribl: 1 new post' && forFan.m.html.includes('Bold opening and then') && !forFan.m.html.includes('**') && forFan.m.html.includes('/#post-digestwriter-' + dpost), forFan.m?.subject)
+ok('a follower\'s email lists the new post, without formatting marks', forFan.m?.subject === 'Yesterday on scribl: 1 new post' && forFan.m.html.includes('Bold opening and then') && !forFan.m.html.includes('**') && forFan.m.html.includes('/#post-digestwriter-' + dpost), forFan.m?.subject)
 const forWriter = await admin(`select digest_email($1, now() - interval '1 day') as m`, [writer])
-ok('the writer\'s email has the like and the comment, safely escaped', forWriter.m?.subject === 'Your day on scribl: 1 like, 1 comment, 1 new post' && forWriter.m.html.includes('Lovely &lt;b&gt;one&lt;/b&gt; &amp; more') && forWriter.m.html.includes('from Maya Okafor'), forWriter.m?.subject)
+ok('the writer\'s email has the like and the comment, safely escaped', forWriter.m?.subject === 'Yesterday on scribl: 1 like, 1 comment, 1 new post' && forWriter.m.html.includes('Lovely &lt;b&gt;one&lt;/b&gt; &amp; more') && forWriter.m.html.includes('from Maya Okafor'), forWriter.m?.subject)
 ok('every email carries an unsubscribe link', /#unsubscribe-[0-9a-f-]{36}/.test(forWriter.m.html) && /#unsubscribe-[0-9a-f-]{36}/.test(forWriter.m.text))
 ok('nothing in the window means no email', (await admin(`select digest_email($1, now() + interval '1 hour') as m`, [writer])).m === null)
+for (let i = 0; i < 4; i++) await db.query('insert into comments (post_id, author_id, body) values ($1, $2, $3)', [dpost, fan, 'Another thought ' + i])
+const many = (await admin(`select digest_email($1, now() - interval '1 day') as m`, [writer])).m
+ok('only two comments are shown, with a count of the rest', (many.html.match(/commented:/g) || []).length === 2 && many.html.includes('and 3 more comments'), many.subject)
+ok('the window has an end as well as a start', (await admin(`select digest_email($1, now() - interval '2 days', now() - interval '1 day') as m`, [writer])).m === null)
 ok('with no sending key, the hourly job does nothing', (await admin('select send_due_digests(extract(hour from now() at time zone \'America/Toronto\')::int) as n')).n === 0)
 const wtoken = (await admin('select token from email_prefs where user_id = $1', [writer])).token
 await db.exec(`set role anon; set request.jwt.claim.sub = ''`)
