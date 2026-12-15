@@ -30,6 +30,7 @@ await db.exec(read('../supabase/migrations/0007_digest_yesterday.sql'))
 await db.exec(read('../supabase/migrations/0008_photos.sql'))
 await db.exec(read('../supabase/migrations/0010_mentions.sql'))
 await db.exec(read('../supabase/migrations/0011_digest_tags.sql'))
+await db.exec(read('../supabase/migrations/0012_digest_tagged_first.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -307,16 +308,26 @@ await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 
 ok('tagging the author in a comment is just the comment notice', await notes(tagger, tagfan, 'comment') === 1 && await notes(tagger, tagfan, 'mention') === 0 && await notes(maya, tagfan, 'mention') === 0)
 ok('the tagged person can read the notice and the post', (await one(`select count(*)::int n from notifications n join posts p on p.id = n.post_id where n.kind = 'mention'`)).n === 1)
 const tagMail = (await admin(`select digest_email($1, now() - interval '1 day', now() + interval '1 minute') as m`, [tagfan])).m
-ok('the daily email says you were tagged', /^Yesterday on scribl: 1 tag, 1 new post$/.test(tagMail?.subject) && tagMail.html.includes('You were tagged') && tagMail.html.includes('tagged you in their post') && tagMail.text.includes('YOU WERE TAGGED'), tagMail?.subject)
-// Five more people tag tagfan under the same post: the email shows three and counts the rest.
-for (let k = 0; k < 5; k++) {
+ok('the daily email marks a post you were tagged in', /^Yesterday on scribl: 1 tag, 1 new post$/.test(tagMail?.subject) && !tagMail.html.includes('You were tagged') && tagMail.html.includes('Tagged you in this post') && tagMail.text.includes('Tagged you in this post'), tagMail?.subject)
+// Three people tagfan follows post afterwards, and one of them tags tagfan under the older post:
+// the tagged post still comes first, three cards are shown, and the rest is a count.
+for (let k = 0; k < 3; k++) {
   const extra = await signUp(`tagextra${k}`)
   await as(extra)
   await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [extra, tagger])
-  await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 'hello @tagfan')`, [taggerPost, extra])
+  await db.query('insert into posts (author_id, body) values ($1, $2)', [extra, `Newer post number ${k} ${body120}`])
+  if (k === 2) await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 'hello @tagfan')`, [taggerPost, extra])
+  await as(tagfan)
+  await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [tagfan, extra])
 }
 const manyTags = (await admin(`select digest_email($1, now() - interval '1 day', now() + interval '1 minute') as m`, [tagfan])).m
-ok('at most three tags are shown, then a count', manyTags.subject.startsWith('Yesterday on scribl: 6 tags') && (manyTags.html.match(/tagged you in/g) || []).length === 3 && manyTags.html.includes('and 3 more tags') && /tagger(&#39;|')s post/.test(manyTags.html), manyTags.subject)
+const cards = manyTags.html.split('border-radius:16px').slice(1)
+ok('tagged posts lead the cards, three at most, then a count', manyTags.subject === 'Yesterday on scribl: 2 tags, 4 new posts' && cards.length === 3 && cards[0].includes('tagextra2 tagged you here') && cards[0].includes('Walked with')
+  && !cards[1].includes('tagged you') && manyTags.html.includes('and 1 more on'), manyTags.subject + ' / ' + cards.length)
+// Tagged under a post from before the window: it is still shown.
+await admin(`update posts set created_at = now() - interval '3 days', day = day - 3 where id = $1`, [taggerPost])
+const oldTag = (await admin(`select digest_email($1, now() - interval '1 day', now() + interval '1 minute') as m`, [tagfan])).m
+ok('an older post you were tagged in is still shown first', oldTag.subject === 'Yesterday on scribl: 2 tags, 3 new posts' && oldTag.html.split('border-radius:16px')[1].includes('Walked with'), oldTag.subject)
 ;(await import('node:fs')).writeFileSync('/tmp/digest-tags.html', manyTags.html)
 for (const id of [tagger, tagfan, tagstranger]) await admin('delete from auth.users where id = $1', [id])
 await admin(`delete from auth.users where email like 'tagextra%'`)
