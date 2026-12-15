@@ -28,6 +28,7 @@ await db.exec(read('../supabase/migrations/0003_reserved_handles.sql'))
 await db.exec(read('../supabase/migrations/0005_digest.sql'))
 await db.exec(read('../supabase/migrations/0007_digest_yesterday.sql'))
 await db.exec(read('../supabase/migrations/0008_photos.sql'))
+await db.exec(read('../supabase/migrations/0010_mentions.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -288,6 +289,23 @@ ok('nor a file in another person\'s folder', await fails(`update profiles set av
 await db.query(`update profiles set avatar_url = $2 where id = $1`, [snapper, `https://x.supabase.co/storage/v1/object/public/avatars/${snapper}/a.webp`])
 ok('but one in your own folder is fine', !!(await one('select avatar_url from profiles where id = $1', [snapper])).avatar_url)
 await admin('delete from auth.users where id = $1', [snapper])
+
+// ---- tagging
+const tagger = await signUp('tagger'), tagfan = await signUp('tagfan'), tagstranger = await signUp('tagstranger')
+await as(tagfan)
+await db.query('insert into follows (follower_id, following_id) values ($1, $2)', [tagfan, tagger])
+await as(tagger)
+await db.query('insert into posts (author_id, body) values ($1, $2)', [tagger, `Walked with @TagFan today, and @tagstranger was mentioned, and me@tagfan.com is an email. @tagger ${body120}`])
+const taggerPost = (await one('select id from posts where author_id = $1', [tagger])).id
+ok('tagging in a post tells a follower once, whatever the capitals', await notes(tagfan, tagger, 'mention') === 1)
+ok('but not someone who cannot read the post, nor yourself', await notes(tagstranger, tagger, 'mention') === 0 && await notes(tagger, tagger, 'mention') === 0)
+await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, '@tagfan again')`, [taggerPost, tagger])
+ok('a second tag on the same post does not tell them twice', await notes(tagfan, tagger, 'mention') === 1)
+await as(tagfan)
+await db.query(`insert into comments (post_id, author_id, body) values ($1, $2, 'Thanks @tagger, and hello @maya')`, [taggerPost, tagfan])
+ok('tagging the author in a comment is just the comment notice', await notes(tagger, tagfan, 'comment') === 1 && await notes(tagger, tagfan, 'mention') === 0 && await notes(maya, tagfan, 'mention') === 0)
+ok('the tagged person can read the notice and the post', (await one(`select count(*)::int n from notifications n join posts p on p.id = n.post_id where n.kind = 'mention'`)).n === 1)
+for (const id of [tagger, tagfan, tagstranger]) await admin('delete from auth.users where id = $1', [id])
 await as(noor)
 
 // ---- the daily email

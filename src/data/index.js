@@ -22,6 +22,8 @@
 //
 //   Photos: post.photo is { url, width, height } or null. createPost({ body, photo }) and
 //   updateProfile({ ..., avatar }) take a picture already shrunk by lib/photo.js (avatar: null removes it).
+//   Tagging: @handle in a post or comment is plain text; the data layer tells the person (notification kind 'mention',
+//   with postAuthor = the handle of whoever wrote the post).
 //   getDailyEmail() -> boolean, setDailyEmail(on), unsubscribeDailyEmail(token) -> boolean   the daily email summary
 //
 // Signing in is by email and password:

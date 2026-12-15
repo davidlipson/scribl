@@ -3,7 +3,7 @@
 // does (who can read what, follow requests, notifications, time zones).
 import * as seed from './seed.js'
 import { addDays, countWords, MIN_WORDS, MAX_WORDS } from '../lib/util.js'
-import { plainText } from '../lib/rich.js'
+import { plainText, mentionedHandles } from '../lib/rich.js'
 
 // The date right now in a time zone, as 'YYYY-MM-DD'.
 const dayIn = (timeZone, date = new Date()) =>
@@ -140,6 +140,16 @@ export function createMockApi() {
 
   // ---- notifications: never for something you did to yourself
 
+  // Tagging: everyone named as @handle in `body` who can read the post is told, once per post.
+  const notifyMentions = (body, post, skip, actorId = meId, at) => {
+    for (const handle of mentionedHandles(body).slice(0, 10)) {
+      const u = byName[handle]
+      if (!u || u.id === actorId || u.id === skip) continue
+      if (u.id !== post.authorId && !accepted(u.id, post.authorId)) continue
+      if (notifications.some((n) => n.kind === 'mention' && n.recipientId === u.id && n.actorId === actorId && n.postId === post.id)) continue
+      notify(u.id, 'mention', post.id, actorId, at)
+    }
+  }
   const notify = (recipientId, kind, postId = null, actorId = meId, at = Date.now()) => {
     if (recipientId === actorId) return
     notifications.push({ id: `n${++nextId}`, recipientId, actorId, kind, postId, createdAt: new Date(at).toISOString(), read: false })
@@ -178,6 +188,8 @@ export function createMockApi() {
     })
   }
   seedNotifications()
+  // One sample tag: Theo names Noor under Inês's post.
+  { const c = comments.find((x) => x.body.includes('@noor')); const p = c && posts.find((x) => x.id === c.postId); if (p) { notifyMentions(c.body, p, p.authorId, c.authorId, startedAt - 1.2 * HOUR) } }
 
   // ---- accounts
 
@@ -306,6 +318,7 @@ export function createMockApi() {
       const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd(),
         photo: photo ? { url: URL.createObjectURL(photo.blob), width: photo.width, height: photo.height } : null }
       posts.push(post)
+      notifyMentions(post.body, post, null)
       wroteHere = true
       delete drafts[meId]
       return wait(shape(post))
@@ -337,6 +350,7 @@ export function createMockApi() {
       const c = { id: `c${++nextId}`, postId, authorId: meId, body: body.trim(), createdAt: new Date().toISOString() }
       comments.push(c)
       notify(p.authorId, 'comment', postId)
+      notifyMentions(c.body, p, p.authorId)
       return shapeComment(c)
     },
 
@@ -391,7 +405,7 @@ export function createMockApi() {
       return wait(notifications.filter((n) => n.recipientId === meId)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30).map((n) => {
           const body = n.postId && plainText(posts.find((p) => p.id === n.postId)?.body).replace(/\s+/g, ' ')
-          return { id: n.id, kind: n.kind, createdAt: n.createdAt, read: n.read, actor: profile(byId[n.actorId]), postId: n.postId,
+          return { id: n.id, kind: n.kind, createdAt: n.createdAt, read: n.read, actor: profile(byId[n.actorId]), postId: n.postId, postAuthor: byId[posts.find((p) => p.id === n.postId)?.authorId]?.username || null,
             postExcerpt: body ? (body.length > 60 ? body.slice(0, 60).trimEnd() + '…' : body) : null }
         }))
     },

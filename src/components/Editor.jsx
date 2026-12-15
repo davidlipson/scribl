@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { htmlToRich, parseRich, richToHtml } from '../lib/rich.js'
+import { htmlToRich, mentionBeingTyped, parseRich, richToHtml, splitMentions } from '../lib/rich.js'
+import { useMentions } from './Mentions.jsx'
 
-// Formatted text for reading: **bold**, *italic*, __underline__ drawn as such.
-export function Rich({ text }) {
+// Formatted text for reading: **bold**, *italic*, __underline__ drawn as such,
+// and each @handle as a link to that person. `onGo` runs when one is followed
+// (an open post closes itself).
+export function Rich({ text, onGo }) {
   const draw = (nodes) => nodes.map((n, i) => {
-    if (typeof n === 'string') return n
+    if (typeof n === 'string') return splitMentions(n).map((piece, k) => (typeof piece === 'string' ? piece
+      : <a key={`${i}-${k}`} className="mention" href={`#u-${piece.handle}`} onClick={onGo}>{piece.text}</a>))
     const Tag = n.tag === 'b' ? 'strong' : n.tag === 'i' ? 'em' : 'u'
     return <Tag key={i}>{draw(n.children)}</Tag>
   })
@@ -53,8 +57,28 @@ export function Editor({ id, value, onChange, placeholder, label, extra }) {
     return () => document.removeEventListener('selectionchange', on)
   }, [])
 
+  // Tagging: while "@na…" is being typed just before the cursor, offer people.
+  const typed = () => {
+    const sel = document.getSelection()
+    const node = sel?.anchorNode
+    if (!sel?.isCollapsed || node?.nodeType !== 3 || !box.current?.contains(node)) return null
+    const partial = mentionBeingTyped(node.data.slice(0, sel.anchorOffset))
+    return partial == null ? null : { node, end: sel.anchorOffset, partial }
+  }
+  const mentions = useMentions((person) => {
+    const now = typed()
+    if (!now) return
+    const range = document.createRange()
+    range.setStart(now.node, now.end - now.partial.length - 1); range.setEnd(now.node, now.end)
+    const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(range)
+    document.execCommand('insertText', false, `@${person.username} `)
+    emit()
+  })
+  const watch = () => mentions.setQuery(typed()?.partial ?? null)
+
   const format = (key) => { box.current.focus(); document.execCommand(COMMANDS[key]); sync(); emit() }
   const keyDown = (e) => {
+    if (mentions.onKey(e)) return
     const key = e.key.toLowerCase()
     if ((e.metaKey || e.ctrlKey) && !e.altKey && COMMANDS[key]) { e.preventDefault(); format(key); return }
     // One kind of line break only, so what is stored matches what is typed.
@@ -72,7 +96,8 @@ export function Editor({ id, value, onChange, placeholder, label, extra }) {
     <div className="editor-wrap">
       <div id={id} ref={box} className="editor" role="textbox" aria-multiline="true" aria-label={label} data-placeholder={placeholder}
         contentEditable suppressContentEditableWarning spellCheck
-        onInput={emit} onKeyDown={keyDown} onPaste={paste} onDrop={(e) => e.preventDefault()} />
+        onInput={() => { emit(); watch() }} onKeyDown={keyDown} onKeyUp={watch} onClick={watch} onBlur={() => mentions.setQuery(null)} onPaste={paste} onDrop={(e) => e.preventDefault()} />
+      {mentions.list}
       <div className="editor-tools" role="toolbar" aria-label="Formatting">
         {[['b', 'Bold', 'B'], ['i', 'Italic', 'I'], ['u', 'Underline', 'U']].map(([key, name, glyph]) => (
           // mousedown, not click, so the selection in the text is not lost

@@ -87,3 +87,24 @@ export function htmlToRich(root) {
     return lead + open + core + close + trail
   }).join('')
 }
+
+// Tagging: @handle anywhere in a post or a comment. A handle is 2 to 20
+// letters or digits; the @ must not follow a letter, digit or dot, so email
+// addresses are left alone. The database uses the same rule to decide who to tell.
+const MENTION = /(^|[^A-Za-z0-9_@.])@([A-Za-z0-9]{2,20})(?![A-Za-z0-9])/g
+// A string -> strings and { handle, text } pieces.
+export function splitMentions(text) {
+  const out = []
+  let from = 0
+  for (const m of text.matchAll(MENTION)) {
+    const at = m.index + m[1].length
+    if (at > from) out.push(text.slice(from, at))
+    out.push({ handle: m[2].toLowerCase(), text: '@' + m[2] })
+    from = at + 1 + m[2].length
+  }
+  if (from < text.length) out.push(text.slice(from))
+  return out
+}
+export const mentionedHandles = (text) => [...new Set(splitMentions(text || '').filter((p) => typeof p !== 'string').map((p) => p.handle))]
+// The tag being typed just before the cursor, if any: "…hello @ma" -> "ma".
+export const mentionBeingTyped = (before) => { const m = /(^|[^A-Za-z0-9_@.])@([A-Za-z0-9]{0,20})$/.exec(before); return m ? m[2] : null }

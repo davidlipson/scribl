@@ -5,6 +5,8 @@ import { formatDay, usePhone } from '../lib/util.js'
 import { Avatar, ConfirmButton, FollowButton, HeartButton } from './ui.jsx'
 import { PostShare } from './Share.jsx'
 import { Rich } from './Editor.jsx'
+import { useMentions } from './Mentions.jsx'
+import { mentionBeingTyped, splitMentions } from '../lib/rich.js'
 import { Likers } from './Likers.jsx'
 
 // The opened post. It shares a layoutId with its card, so it grows out of
@@ -117,6 +119,19 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
     return () => { live = false; clearTimeout(t); window.removeEventListener('keydown', onKey); document.documentElement.classList.remove('modal-open') }
   }, [post.id])
 
+  // Tagging in a comment: while "@na…" is being typed before the cursor, offer people.
+  const mentions = useMentions((person) => {
+    const el = input.current
+    const end = el.selectionStart ?? draft.length
+    const partial = mentionBeingTyped(draft.slice(0, end))
+    if (partial == null) return
+    const start = end - partial.length - 1
+    const tag = `@${person.username} `
+    setDraft(draft.slice(0, start) + tag + draft.slice(end))
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + tag.length, start + tag.length) })
+  })
+  const watch = (el) => mentions.setQuery(mentionBeingTyped(el.value.slice(0, el.selectionStart ?? el.value.length)))
+
   const send = async (e) => {
     e.preventDefault()
     if (!draft.trim() || sending) return
@@ -141,7 +156,9 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
   const commentForm = (
     <form className="comment-form" onSubmit={send}>
       <label htmlFor="comment-input" className="sr-only">Add a comment</label>
-      <input id="comment-input" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a comment" maxLength={1000} autoComplete="off" />
+      <input id="comment-input" ref={input} value={draft} onChange={(e) => { setDraft(e.target.value); watch(e.target) }} onKeyDown={(e) => { mentions.onKey(e) }} onKeyUp={(e) => { if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) watch(e.target) }}
+        onClick={(e) => watch(e.target)} onBlur={() => mentions.setQuery(null)} placeholder="Add a comment" maxLength={1000} autoComplete="off" />
+      {mentions.list}
       <button className="btn btn-primary" disabled={!draft.trim() || sending}>Comment</button>
     </form>
   )
@@ -173,7 +190,7 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
             </figure>
           )}
           <div className="post-body">
-            {p.body.split(/\n\s*\n/).map((para, i) => <p key={i}><Rich text={para} /></p>)}
+            {p.body.split(/\n\s*\n/).map((para, i) => <p key={i}><Rich text={para} onGo={onClose} /></p>)}
           </div>
 
           <div className="modal-actions">
@@ -188,7 +205,8 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
                 <a className="comment-avatar" href={`#u-${c.author.username}`} onClick={onClose} aria-label={`${c.author.displayName}'s profile`} tabIndex={-1}>
                   <Avatar user={c.author} size={28} />
                 </a>
-                <p><a href={`#u-${c.author.username}`} onClick={onClose}>{c.author.displayName}</a> {c.body}</p>
+                <p><a href={`#u-${c.author.username}`} onClick={onClose}>{c.author.displayName}</a> {splitMentions(c.body).map((piece, k) => (typeof piece === 'string' ? piece
+                  : <a key={k} className="mention" href={`#u-${piece.handle}`} onClick={onClose}>{piece.text}</a>))}</p>
                 {c.author.isMe && <ConfirmButton className="delete-btn comment-delete" label="Delete" confirmLabel="Delete?" onConfirm={() => removeComment(c.id)} />}
               </div>
             ))}

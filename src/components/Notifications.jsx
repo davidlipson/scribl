@@ -5,6 +5,7 @@ import { Avatar } from './ui.jsx'
 const TEXT = {
   heart: 'hearted your post',
   comment: 'commented on your post',
+  mention: 'tagged you',
   follow: 'started following you',
   follow_request: 'asked to follow you',
   request_accepted: 'approved your follow request',
@@ -74,7 +75,7 @@ export function Notifications({ user, onChange }) {
           {!error && items && items.length > 0 && (
             <ul className="notes">
               {items.map((n) => {
-                const href = n.postId ? `#post-${user.username}-${n.postId}` : `#u-${n.actor.username}`
+                const href = n.postId ? `#post-${n.postAuthor || user.username}-${n.postId}` : `#u-${n.actor.username}`
                 const state = answered[n.id]
                 return (
                   <li key={n.id} className={`note${n.read ? '' : ' is-unread'}`}>

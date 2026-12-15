@@ -653,3 +653,15 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .avatar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .avatar-row .btn { padding: 8px 16px; }
 img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+/* ---- tagging ---- */
+.mention { color: inherit; font-weight: 600; text-decoration: none; }
+.mention:hover, .mention:focus-visible { text-decoration: underline; }
+/* The people to choose from while typing "@…", just above the text being written. */
+.mention-pop { position: absolute; z-index: 30; left: 0; bottom: calc(100% + 8px); width: min(320px, calc(100vw - 32px)); margin: 0; padding: 6px; list-style: none; border-radius: 20px; display: grid; gap: 2px; background: var(--surface); animation: pop-in 0.18s ease-out; }
+.mention-pop li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 14px; cursor: pointer; min-width: 0; }
+.mention-pop li.is-on { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.mention-pop li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
+.mention-pop small { color: var(--muted); font-size: 0.8125rem; }
+.comment-form, .editor-wrap { position: relative; }
+.editor-wrap .mention-pop { bottom: 56px; }

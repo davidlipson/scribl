@@ -224,7 +224,7 @@ export const comments = [
   [3, 'theo', 'Patience as the whole method. That is carpentry too.'],
   [4, 'maya', 'He just stood at the pass and stayed. This is most of nursing as well.'],
   [6, 'noor', 'The arithmetic of it. I had to put my phone down for a second.'],
-  [7, 'theo', 'Is there a word for billing one word and writing a paragraph?'],
+  [7, 'theo', 'Is there a word for billing one word and writing a paragraph? @noor will know.'],
   [8, 'priya', 'You are definitely one of somebody else\'s forty.'],
   [9, 'noor', 'A sound like a page turning. I will never use a blunt kitchen knife in peace again.'],
   [12, 'jude', 'She sounds like a fine teacher. Write the letter anyway.'],

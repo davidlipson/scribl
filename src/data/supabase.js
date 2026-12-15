@@ -366,12 +366,15 @@ export function createSupabaseApi(url, key) {
       const postIds = [...new Set(rows.map((r) => r.post_id).filter(Boolean))]
       const [person, posts] = await Promise.all([
         people(rows.map((r) => r.actor_id)),
-        postIds.length ? sb.from('posts').select('id, body').in('id', postIds).then(check) : [],
+        postIds.length ? sb.from('posts').select('id, body, author_id').in('id', postIds).then(check) : [],
       ])
+      // A post you were tagged in belongs to someone else: the link needs their handle.
+      const author = await people(posts.map((p) => p.author_id))
+      const handles = new Map(posts.map((p) => [p.id, author(p.author_id)?.username]))
       const bodies = new Map(posts.map((p) => [p.id, plainText(p.body).replace(/\s+/g, ' ').trim()]))
       return rows.map((r) => {
         const body = bodies.get(r.post_id)
-        return { id: r.id, kind: r.kind, createdAt: r.created_at, read: !!r.read_at, actor: person(r.actor_id), postId: r.post_id,
+        return { id: r.id, kind: r.kind, createdAt: r.created_at, read: !!r.read_at, actor: person(r.actor_id), postId: r.post_id, postAuthor: handles.get(r.post_id) || null,
           postExcerpt: body ? (body.length > 60 ? body.slice(0, 60).trimEnd() + '…' : body) : null }
       })
     },
