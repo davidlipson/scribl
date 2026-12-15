@@ -20,6 +20,8 @@
 //
 //   listHearts(postId)   -> [profile]   who hearted a post, newest first
 //
+//   Photos: post.photo is { url, width, height } or null. createPost({ body, photo }) and
+//   updateProfile({ ..., avatar }) take a picture already shrunk by lib/photo.js (avatar: null removes it).
 //   getDailyEmail() -> boolean, setDailyEmail(on), unsubscribeDailyEmail(token) -> boolean   the daily email summary
 //
 // Signing in is by email and password:

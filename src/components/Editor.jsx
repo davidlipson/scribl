@@ -16,7 +16,8 @@ const COMMANDS = { b: 'bold', i: 'italic', u: 'underline' }
 // The writing box. `value` is text with marks (see lib/rich.js); what you see
 // is the formatted result. Cmd/Ctrl + B, I and U, or the three buttons, format
 // the selection or what you type next. Pasting brings in the words only.
-export function Editor({ id, value, onChange, placeholder, label }) {
+// `extra` is anything more to show in the row of tools (the photo button).
+export function Editor({ id, value, onChange, placeholder, label, extra }) {
   const box = useRef(null)
   const shown = useRef(null) // the value the box currently holds
   const [active, setActive] = useState({})
@@ -78,6 +79,7 @@ export function Editor({ id, value, onChange, placeholder, label }) {
           <button key={key} type="button" className={`editor-tool is-${key}${active[key] ? ' is-on' : ''}`} aria-label={name} aria-pressed={!!active[key]} title={name}
             onMouseDown={(e) => { e.preventDefault(); format(key) }}>{glyph}</button>
         ))}
+        {extra}
       </div>
     </div>
   )

@@ -166,6 +166,12 @@ export function PostModal({ post, today, focusComment, mine, standalone, prevPos
             <button className="icon-btn modal-close" onClick={onClose} aria-label="Close post">✕</button>
           </header>
 
+          {/* One optional photo, above the writing. It is only shown here, never on the closed card. */}
+          {p.photo && (
+            <figure className="post-photo" style={{ '--ratio': p.photo.width / p.photo.height }}>
+              <img src={p.photo.url} alt="Photo with this post" width={p.photo.width} height={p.photo.height} decoding="async" />
+            </figure>
+          )}
           <div className="post-body">
             {p.body.split(/\n\s*\n/).map((para, i) => <p key={i}><Rich text={para} /></p>)}
           </div>

@@ -3,6 +3,7 @@ import { api, QUESTION } from '../data/index.js'
 import { countWords, longDate, MAX_WORDS, MIN_WORDS, store } from '../lib/util.js'
 import { plainText } from '../lib/rich.js'
 import { Editor } from './Editor.jsx'
+import { preparePhoto, PHOTO_TYPES } from '../lib/photo.js'
 
 const DRAFT_KEY = 'scribl-draft'
 
@@ -15,6 +16,12 @@ export function Composer({ today, onPublished }) {
   // Draft: 'idle' (nothing to say), 'saving', 'saved' or 'failed'.
   const [draft, setDraft] = useState('idle')
   const draftNow = useRef(draft); draftNow.current = draft
+  // One optional photo. It is shrunk as soon as it is chosen and uploaded only
+  // when you publish, so an abandoned post leaves nothing behind. It is not
+  // part of the saved draft: close the page and you choose it again.
+  const [photo, setPhoto] = useState(null) // { blob, width, height, bytes, preview }
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const picker = useRef(null)
   const loaded = useRef(false) // do not save until the stored draft has been read
   const lastSaved = useRef('')
 
@@ -55,12 +62,27 @@ export function Composer({ today, onPublished }) {
   const over = words > MAX_WORDS
   const toGo = MIN_WORDS - words
 
+  const dropPhoto = () => setPhoto((p) => { if (p) URL.revokeObjectURL(p.preview); return null })
+  const choosePhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setPhotoBusy(true); setError(null)
+    try {
+      const ready = await preparePhoto(file, 'post')
+      dropPhoto()
+      setPhoto({ ...ready, preview: URL.createObjectURL(ready.blob) })
+    } catch (err) { setError(err.message) } finally { setPhotoBusy(false) }
+  }
+  const kb = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`)
+
   const publish = async (e) => {
     e.preventDefault()
     if (!ready || busy) return
     setBusy(true); setError(null)
     try {
-      await api.createPost({ body })
+      await api.createPost({ body, photo })
+      dropPhoto()
       loaded.current = false // publishing uses up the draft
       lastSaved.current = ''
       store.set(DRAFT_KEY, null)
@@ -78,7 +100,22 @@ export function Composer({ today, onPublished }) {
   return (
     <form className="composer" onSubmit={publish}>
       {/* The writing area fills the window (see .dock in the styles) and scrolls inside itself. */}
-      <Editor id="post-body" label="Your post" value={body} onChange={setBody} placeholder="Start anywhere." />
+      <Editor id="post-body" label="Your post" value={body} onChange={setBody} placeholder="Start anywhere." extra={
+        <>
+          <input ref={picker} type="file" accept={PHOTO_TYPES} hidden onChange={choosePhoto} />
+          <button type="button" className={`editor-tool is-photo${photo ? ' is-on' : ''}`} aria-label={photo ? 'Change the photo' : 'Add a photo'} title={photo ? 'Change the photo' : 'Add a photo'}
+            disabled={photoBusy} onClick={() => picker.current?.click()}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.800" /><circle cx="9" cy="10" r="1.600" fill="currentColor" /><path d="M5 17l4.500-4.500 3.500 3.500 2.500-2.500L20 17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinejoin="round" strokeLinecap="round" /></svg>
+          </button>
+        </>
+      } />
+      {(photo || photoBusy) && (
+        <div className="composer-photo">
+          {photo ? <img src={photo.preview} alt="The photo for this post" width={photo.width} height={photo.height} /> : <span className="composer-photo-wait" aria-hidden="true" />}
+          <span role="status">{photoBusy ? 'Preparing the photo' : <>Photo added <small>{kb(photo.bytes)}{photo.originalBytes > photo.bytes * 1.5 ? `, shrunk from ${kb(photo.originalBytes)}` : ''}</small></>}</span>
+          {photo && <button type="button" className="delete-btn" onClick={dropPhoto}>Remove</button>}
+        </div>
+      )}
       <p className="composer-note">You can delete a post later, but not edit it.</p>
       <div className="composer-foot">
         <p className="draft-status" role="status">

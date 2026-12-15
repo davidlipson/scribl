@@ -58,9 +58,50 @@ export function createSupabaseApi(url, key) {
     const byId = new Map(rows.map((r) => [r.id, toProfile(r, meId)]))
     return (id) => byId.get(id) || null
   }
+  // Post photos are private files: each one is shown through a short-lived
+  // signed link, which Supabase only hands out for posts you can read. Links
+  // are remembered for most of their hour so a photo is not fetched twice.
+  const photoLinks = new Map() // path -> { url, until }
+  const photoUrls = async (paths) => {
+    const out = new Map(), need = [], now = Date.now()
+    for (const p of new Set(paths)) {
+      const hit = photoLinks.get(p)
+      if (hit && hit.until > now) out.set(p, hit.url); else need.push(p)
+    }
+    if (need.length) {
+      const { data } = await sb.storage.from('post-photos').createSignedUrls(need, 3600)
+      for (const d of data || []) {
+        if (!d.signedUrl) continue
+        photoLinks.set(d.path, { url: d.signedUrl, until: now + 50 * 60 * 1000 })
+        out.set(d.path, d.signedUrl)
+      }
+    }
+    return out
+  }
+  // Every file in my folder of a bucket, except `keep`. Used when a profile
+  // picture is replaced and when the account is deleted.
+  const emptyMyFolder = async (bucket, keep) => {
+    for (let round = 0; round < 20; round++) {
+      const { data } = await sb.storage.from(bucket).list(meId, { limit: 100 })
+      const names = (data || []).map((f) => `${meId}/${f.name}`).filter((n) => n !== keep)
+      if (!names.length) return
+      const { error } = await sb.storage.from(bucket).remove(names)
+      if (error) return
+    }
+  }
+  const upload = async (bucket, photo) => {
+    const path = `${meId}/${crypto.randomUUID()}.${photo.ext}`
+    // The name is never reused, so browsers and the CDN may keep the file for a year.
+    const { error } = await sb.storage.from(bucket).upload(path, photo.blob, { contentType: photo.type, cacheControl: '31536000', upsert: false })
+    if (error) throw new Error('The photo could not be uploaded. Try again.')
+    return path
+  }
+
   const toPosts = async (rows) => {
     const person = await people(rows.map((r) => r.author_id))
+    const links = await photoUrls(rows.map((r) => r.photo_path).filter(Boolean))
     return rows.map((r) => ({
+      photo: links.get(r.photo_path) ? { url: links.get(r.photo_path), width: r.photo_w, height: r.photo_h } : null,
       id: r.id, day: r.day, body: r.body, createdAt: r.created_at, postedFrom: zoneName(r.tz, r.created_at),
       author: person(r.author_id),
       heartCount: r.heart_count, commentCount: r.comment_count, heartedByMe: r.hearted_by_me,
@@ -158,7 +199,10 @@ export function createSupabaseApi(url, key) {
     async setDailyEmail(on) { check(await sb.from('email_prefs').update({ daily_digest: on }).eq('user_id', meId)) },
     // From the link in an email: works without signing in. True if the link was good.
     async unsubscribeDailyEmail(token) { return !!check(await sb.rpc('unsubscribe_digest', { t: token })) },
+    // Stored photos are not removed by the database, so they go first.
     async deleteAccount() {
+      await emptyMyFolder('post-photos').catch(() => {})
+      await emptyMyFolder('avatars').catch(() => {})
       check(await sb.rpc('delete_my_account'))
       await sb.auth.signOut({ scope: 'local' })
     },
@@ -187,14 +231,29 @@ export function createSupabaseApi(url, key) {
       return row ? (await toPosts([row]))[0] : null
     },
     // The database sets the day and the time zone from my profile.
-    async createPost({ body }) {
-      const row = check(await sb.from('posts').insert({ author_id: meId, body: body.replace(/^(\s*\n)+/, '').trimEnd() }).select('id').single())
+    // `photo` (optional) is one already-shrunk picture from lib/photo.js.
+    async createPost({ body, photo }) {
+      const path = photo ? await upload('post-photos', photo) : null
+      let row
+      try {
+        row = check(await sb.from('posts').insert({
+          author_id: meId, body: body.replace(/^(\s*\n)+/, '').trimEnd(),
+          ...(path ? { photo_path: path, photo_w: photo.width, photo_h: photo.height } : {}),
+        }).select('id').single())
+      } catch (e) {
+        if (path) await sb.storage.from('post-photos').remove([path]).catch(() => {}) // no post, so no photo left behind
+        throw e
+      }
       return (await toPosts([check(await sb.from('feed_posts').select('*').eq('id', row.id).single())]))[0]
     },
 
     // Row level security only lets these remove your own rows. Deleting a
-    // post takes its hearts and comments with it.
-    async deletePost(postId) { check(await sb.from('posts').delete().eq('id', postId)) },
+    // post takes its hearts and comments with it, and its photo file.
+    async deletePost(postId) {
+      const row = check(await sb.from('posts').select('photo_path').eq('id', postId).maybeSingle())
+      check(await sb.from('posts').delete().eq('id', postId))
+      if (row?.photo_path) { photoLinks.delete(row.photo_path); await sb.storage.from('post-photos').remove([row.photo_path]).catch(() => {}) }
+    },
     async deleteComment(commentId) { check(await sb.from('comments').delete().eq('id', commentId)) },
     async setHeart(postId, on) {
       check(on
@@ -237,10 +296,23 @@ export function createSupabaseApi(url, key) {
       const rows = check(await stats().in('id', links.map((l) => l[theirs])).order('display_name'))
       return rows.map((r) => toProfile(r, meId))
     },
-    async updateProfile({ displayName, username, bio, isPrivate }) {
+    // `avatar`: leave out to keep the picture, null to remove it, or one
+    // already-shrunk picture from lib/photo.js to replace it.
+    async updateProfile({ displayName, username, bio, isPrivate, avatar }) {
       const fields = { display_name: displayName.trim(), username, bio: (bio ?? '').trim() }
       if (isPrivate != null) fields.is_private = !!isPrivate
-      return saveProfile(fields, username)
+      let path = null
+      if (avatar) {
+        path = await upload('avatars', avatar)
+        fields.avatar_url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl
+      } else if (avatar === null) fields.avatar_url = null
+      let saved
+      try { saved = await saveProfile(fields, username) } catch (e) {
+        if (path) await sb.storage.from('avatars').remove([path]).catch(() => {})
+        throw e
+      }
+      if (avatar !== undefined) await emptyMyFolder('avatars', path).catch(() => {}) // the old picture
+      return saved
     },
     async completeOnboarding({ displayName, username, isPrivate }) {
       return saveProfile({ display_name: displayName.trim(), username, is_private: !!isPrivate, onboarded_at: new Date().toISOString() }, username)

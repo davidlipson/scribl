@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { api } from '../data/index.js'
 import { Avatar, ConfirmButton, FollowButton, LockIcon } from './ui.jsx'
+import { preparePhoto, PHOTO_TYPES } from '../lib/photo.js'
 import { ChangePassword } from './Auth.jsx'
 import { Browse } from './Feed.jsx'
 import { ProfileShare } from './Share.jsx'
@@ -117,15 +118,36 @@ function ProfileForm({ profile, onCancel, onSaved }) {
   const [isPrivate, setIsPrivate] = useState(profile.isPrivate)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  // The profile picture: undefined = leave as it is, null = remove, or a newly chosen (already shrunk) one.
+  const [avatar, setAvatar] = useState(undefined)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const picker = useRef(null)
+  const preview = avatar === undefined ? profile.avatarUrl : avatar ? avatar.preview : null
+  const chooseAvatar = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setAvatarBusy(true); setError(null)
+    try {
+      const ready = await preparePhoto(file, 'avatar')
+      setAvatar((old) => { if (old?.preview) URL.revokeObjectURL(old.preview); return { ...ready, preview: URL.createObjectURL(ready.blob) } })
+    } catch (err) { setError(err.message) } finally { setAvatarBusy(false) }
+  }
 
   const save = async (e) => {
     e.preventDefault()
     setBusy(true); setError(null)
-    try { onSaved(await api.updateProfile({ displayName, username, bio, isPrivate })) } catch (err) { setError(err.message); setBusy(false) }
+    try { onSaved(await api.updateProfile({ displayName, username, bio, isPrivate, avatar })) } catch (err) { setError(err.message); setBusy(false) }
   }
 
   return (
     <form className="profile-form" onSubmit={save}>
+      <div className="avatar-row">
+        <Avatar user={{ displayName: displayName || profile.displayName, avatarUrl: preview }} size={64} />
+        <input ref={picker} type="file" accept={PHOTO_TYPES} hidden onChange={chooseAvatar} />
+        <button type="button" className="btn btn-quiet" disabled={avatarBusy} onClick={() => picker.current?.click()}>{avatarBusy ? 'Preparing' : preview ? 'Change picture' : 'Add a picture'}</button>
+        {preview && <button type="button" className="delete-btn" onClick={() => setAvatar(null)}>Remove</button>}
+      </div>
       <label htmlFor="profile-name">Name</label>
       <input id="profile-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={60} required autoFocus />
       <label htmlFor="profile-handle">Handle</label>

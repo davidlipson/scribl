@@ -27,6 +27,7 @@ await db.exec(read('../supabase/migrations/0002_harden.sql'))
 await db.exec(read('../supabase/migrations/0003_reserved_handles.sql'))
 await db.exec(read('../supabase/migrations/0005_digest.sql'))
 await db.exec(read('../supabase/migrations/0007_digest_yesterday.sql'))
+await db.exec(read('../supabase/migrations/0008_photos.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -273,6 +274,22 @@ ok('someone you have asked drops out of the suggestions', (await follow(bo, noor
   && (await db.query('select id from suggested_people()')).rows.every((r) => r.id !== noor))
 
 // Deleting an account takes everything with it.
+// ---- photos
+const snapper = await signUp('snapper')
+await as(snapper)
+const body120 = Array.from({ length: 120 }, () => 'word').join(' ')
+ok('a photo must sit in the author\'s own folder', await fails('insert into posts (author_id, body, photo_path, photo_w, photo_h) values ($1, $2, $3, 800, 600)', [snapper, body120, `${noor}/x.webp`]))
+ok('and must come with its size', await fails('insert into posts (author_id, body, photo_path) values ($1, $2, $3)', [snapper, body120, `${snapper}/x.webp`]))
+await db.query('insert into posts (author_id, body, photo_path, photo_w, photo_h) values ($1, $2, $3, 1600, 1067)', [snapper, body120, `${snapper}/a.webp`])
+const withPhoto = await one('select photo_path, photo_w, photo_h from feed_posts where author_id = $1', [snapper])
+ok('the feed carries the photo', withPhoto.photo_path === `${snapper}/a.webp` && withPhoto.photo_w === 1600 && withPhoto.photo_h === 1067)
+ok('a profile picture cannot be a link to somewhere else', await fails(`update profiles set avatar_url = 'https://example.com/me.jpg' where id = $1`, [snapper]))
+ok('nor a file in another person\'s folder', await fails(`update profiles set avatar_url = $2 where id = $1`, [snapper, `https://x.supabase.co/storage/v1/object/public/avatars/${noor}/a.webp`]))
+await db.query(`update profiles set avatar_url = $2 where id = $1`, [snapper, `https://x.supabase.co/storage/v1/object/public/avatars/${snapper}/a.webp`])
+ok('but one in your own folder is fine', !!(await one('select avatar_url from profiles where id = $1', [snapper])).avatar_url)
+await admin('delete from auth.users where id = $1', [snapper])
+await as(noor)
+
 // ---- the daily email
 await as(noor)
 await admin('insert into email_prefs (user_id) select id from profiles on conflict do nothing') // the seed is loaded with triggers off

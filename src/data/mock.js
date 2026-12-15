@@ -104,8 +104,14 @@ export function createMockApi() {
       followState: state, followedByMe: state === 'following', followsMe: !!meId && accepted(u.id, meId), canRead,
     }
   }
+  // Two sample photos, so the demo shows what a post with a picture looks like.
+  for (const [words, photo] of [['saudade', { url: './demo/dusk.webp', width: 1600, height: 1067 }], ['Glue-up day', { url: './demo/pines.webp', width: 1200, height: 1600 }]]) {
+    const post = posts.find((p) => p.body.includes(words))
+    if (post) post.photo = photo
+  }
   const shape = (p) => ({
     id: p.id, day: p.day, body: p.body, createdAt: p.createdAt, postedFrom: zoneName(p.tz, p.createdAt),
+    photo: p.photo || null,
     author: profile(byId[p.authorId]),
     heartCount: [...hearts].filter((k) => k.startsWith(p.id + '|')).length,
     commentCount: comments.filter((c) => c.postId === p.id).length,
@@ -290,13 +296,15 @@ export function createMockApi() {
       const p = readablePost(postId)
       return wait(p ? shape(p) : null)
     },
-    async createPost({ body }) {
+    // The demo keeps a photo in memory only, for as long as the page is open.
+    async createPost({ body, photo }) {
       const me = byId[meId]
       const day = dayIn(me.timezone)
       const n = countWords(plainText(body))
       if (n < MIN_WORDS || n > MAX_WORDS) throw new Error(`Posts are ${MIN_WORDS} to ${MAX_WORDS} words. This one is ${n}.`)
       if (posts.some((p) => p.authorId === meId && p.day === day)) throw new Error('You already posted today. Come back tomorrow.')
-      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd() }
+      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd(),
+        photo: photo ? { url: URL.createObjectURL(photo.blob), width: photo.width, height: photo.height } : null }
       posts.push(post)
       wroteHere = true
       delete drafts[meId]
@@ -346,8 +354,9 @@ export function createMockApi() {
         .filter(([a, b]) => (kind === 'followers' ? b === u.id : a === u.id)).map(([a, b]) => (kind === 'followers' ? a : b))
       return wait(ids.map((id) => profile(byId[id])))
     },
-    async updateProfile({ displayName, username, bio, isPrivate }) {
-      return saveProfile({ displayName, username, bio: bio ?? '', isPrivate })
+    async updateProfile({ displayName, username, bio, isPrivate, avatar }) {
+      const extra = avatar === undefined ? undefined : { avatarUrl: avatar ? URL.createObjectURL(avatar.blob) : null }
+      return saveProfile({ displayName, username, bio: bio ?? '', isPrivate }, extra)
     },
     async completeOnboarding({ displayName, username, isPrivate }) {
       return saveProfile({ displayName, username, isPrivate: !!isPrivate }, { onboarded: true })

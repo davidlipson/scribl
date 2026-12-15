@@ -634,3 +634,22 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .likers-dialog .muted { padding: 8px 10px; }
 @keyframes likers-in { from { opacity: 0; } }
 @keyframes likers-rise { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+
+/* ---- photos ---- */
+/* In an open post: the whole picture, never cropped, never taller than most of
+   the window (a tall picture gets narrower instead), with the space held for
+   it before it loads. */
+.post-photo { margin: 0; justify-self: center; width: min(100%, calc(min(62vh, 560px) * var(--ratio))); }
+/* The rounding is on the picture itself: clipping the figure would let the scrolling card squash it to nothing. */
+.post-photo img { display: block; width: 100%; height: auto; border-radius: 18px; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: 0 0 0 1px var(--line); }
+/* In the writing window: the photo button sits at the far end of the format buttons, and the chosen photo under them. */
+.editor-tool.is-photo { margin-left: auto; }
+.editor-tool:disabled { opacity: 0.5; }
+.composer-photo { display: flex; align-items: center; gap: 12px; color: var(--ink); font-size: 0.9375rem; }
+.composer-photo img, .composer-photo-wait { flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: 0 0 0 1px var(--line); }
+.composer-photo small { display: block; color: var(--muted); font-size: 0.8125rem; }
+.composer-photo .delete-btn { margin-left: auto; }
+/* In the profile editor */
+.avatar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.avatar-row .btn { padding: 8px 16px; }
+img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
