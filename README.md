@@ -110,3 +110,15 @@ All in the database (`supabase/migrations/0001_init.sql`), so a mobile app gets 
     supabase/              migration and generated seed
     scripts/gen-seed-sql.mjs   rebuild supabase/seed.sql from seed.js  (npm run seed:sql)
     scripts/check-db.mjs       run migration + seed + rule checks in an in-process Postgres  (npm run db:check)
+
+## The daily photo version (branch `daily-photo`)
+
+A variant of scribl on its own branch. Each day has one photo and everyone
+writes to it. Anyone can send in a photo (`#photos`); an admin gives photos
+their days there. The home page shows today's photo, then a feed that
+switches between Following and Everyone (every public account).
+
+It needs its own Supabase project: migrations `0013_daily_photo.sql` and
+`0014_daily_photo_storage.sql` change who can read posts, so do not run
+them on the main scribl database. To make yourself the admin, run in the SQL
+editor: `update profiles set is_admin = true where username = 'your-handle';`

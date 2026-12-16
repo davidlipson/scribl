@@ -665,3 +665,55 @@ img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .mention-pop small { color: var(--muted); font-size: 0.8125rem; }
 .comment-form, .editor-wrap { position: relative; }
 .editor-wrap .mention-pop { bottom: 56px; }
+
+/* ================= the daily photo (this branch) ================= */
+/* Top of the home page: today's photo beside a few words and the way in to writing. */
+.today { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: clamp(18px, 3vw, 36px); align-items: center; padding: clamp(14px, 2vw, 22px); border-radius: 28px; margin-bottom: 22px; }
+.today.is-loading { min-height: 220px; }
+.today.is-empty { grid-template-columns: 1fr; padding: clamp(22px, 4vw, 40px); }
+.today-photo { margin: 0; justify-self: center; width: min(100%, calc(min(58vh, 520px) * var(--ratio))); }
+.today-photo img { display: block; width: 100%; height: auto; border-radius: 20px; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: 0 0 0 1px var(--line); }
+.today-words { display: grid; gap: 10px; align-content: center; padding: 6px clamp(4px, 1vw, 14px); min-width: 0; }
+.today-words .question { font-size: clamp(1.625rem, 3vw, 2.25rem); }
+.today-note { color: var(--muted); max-width: 44ch; }
+.today-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+@media (max-width: 760px) { .today { grid-template-columns: 1fr; } }
+
+/* Following | Everyone */
+.feed-switch { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 20px; border-radius: 999px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); }
+.feed-switch button { border: 0; background: none; padding: 7px 18px; border-radius: 999px; color: var(--muted); font-weight: 500; transition: background 0.2s, color 0.2s; }
+.feed-switch button.is-on { background: var(--solid); color: var(--on-solid); }
+
+/* The photo above the writing box, and its credit there and in an open post. */
+.dock-photo { margin: 0; flex: none; display: grid; justify-items: start; gap: 6px; }
+.dock-photo img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(30vh, 300px); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); }
+.dock-photo figcaption, .post-photo figcaption { color: var(--muted); font-size: 0.8125rem; }
+.post-photo figcaption { margin-top: 8px; }
+
+/* The Photos page */
+.photos-title { font-size: clamp(1.75rem, 4vw, 2.25rem); font-weight: 500; letter-spacing: -0.03em; }
+.photos-lede { color: var(--muted); max-width: 52ch; margin: 6px 0 22px; }
+.photos-head { margin: 36px 0 12px; font-size: 1.125rem; font-weight: 500; display: flex; align-items: baseline; gap: 10px; }
+.photos-head small { color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.photos .empty { padding: 0 0 8px; }
+.photo-submit { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 20px; padding: 18px; border-radius: 24px; align-items: start; }
+.photo-drop { aspect-ratio: 4 / 3; width: 100%; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); overflow: hidden; display: grid; place-items: center; padding: 0; }
+.photo-drop img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-submit-fields { max-width: none; min-width: 0; }
+.photo-check { display: flex !important; justify-content: flex-start !important; gap: 10px; align-items: flex-start; color: var(--ink) !important; }
+.photo-check input { width: 18px !important; height: 18px; flex: none; margin-top: 2px; padding: 0 !important; box-shadow: none !important; accent-color: var(--solid); }
+@media (max-width: 560px) { .photo-submit { grid-template-columns: 1fr; } }
+.photo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.photo-row { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 18px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); flex-wrap: wrap; }
+.photo-row > img { flex: none; width: 96px; height: 72px; object-fit: cover; border-radius: 12px; }
+.photo-row-words { flex: 1; min-width: 140px; display: grid; gap: 2px; }
+.photo-row-words strong { font-weight: 500; }
+.photo-row-words small, .photo-days small { color: var(--muted); font-size: 0.8125rem; }
+.photo-row-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.photo-row .btn-small.btn-primary { color: var(--on-solid); }
+.photo-date { background: var(--surface); color: var(--ink); border: 0; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 5px 10px; font-size: 0.8125rem; }
+.photo-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.photo-days li { display: grid; gap: 6px; padding: 8px; border-radius: 16px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); justify-items: start; font-size: 0.875rem; }
+.photo-days img, .photo-days-none { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.photo-days-none { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--ink) 6%, transparent) 8px 9px); box-shadow: inset 0 0 0 1px var(--line); }
+.photo-days strong { font-weight: 500; }

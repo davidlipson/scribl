@@ -75,8 +75,8 @@ export function createMockApi() {
     const link = meId && follows.get(`${meId}>${id}`)
     return !link ? 'none' : link.status === 'pending' ? 'requested' : 'following'
   }
-  // You only ever see your own posts and posts by people you follow (once they have accepted).
-  const readable = (authorId) => !!meId && (authorId === meId || accepted(meId, authorId))
+  // You can read your own posts, posts by people you follow, and posts by anyone whose account is public.
+  const readable = (authorId) => !!meId && (authorId === meId || accepted(meId, authorId) || !byId[authorId]?.isPrivate)
   const countLinks = (test) => { let n = 0; for (const [k, v] of follows) if (v.status === 'accepted' && test(k)) n++; return n }
   const streakOf = (u) => {
     const days = new Set(posts.filter((p) => p.authorId === u.id).map((p) => p.day))
@@ -92,7 +92,7 @@ export function createMockApi() {
     if (!u) return null
     const isMe = u.id === meId
     const state = followState(u.id)
-    const canRead = isMe || state === 'following'
+    const canRead = isMe || state === 'following' || !u.isPrivate
     return {
       id: u.id, username: u.username, displayName: u.displayName, bio: u.bio, avatarUrl: u.avatarUrl, colorMode: u.colorMode,
       followerCount: countLinks((k) => k.endsWith('>' + u.id)),
@@ -102,16 +102,34 @@ export function createMockApi() {
       isMe, isPrivate: u.isPrivate, timezone: u.timezone, onboarded: u.onboarded,
       streak: canRead ? streakOf(u) : 0,
       followState: state, followedByMe: state === 'following', followsMe: !!meId && accepted(u.id, meId), canRead,
+      isAdmin: isMe && !!u.isAdmin,
     }
   }
-  // Two sample photos, so the demo shows what a post with a picture looks like.
-  for (const [words, photo] of [['saudade', { url: './demo/dusk.webp', width: 1600, height: 1067 }], ['Glue-up day', { url: './demo/pines.webp', width: 1200, height: 1600 }]]) {
-    const post = posts.find((p) => p.body.includes(words))
-    if (post) post.photo = photo
+  // ---- the daily photo
+  // Sample pictures: every past day has one, the next two days are lined up,
+  // and three are waiting to be chosen. In the demo Noor is the admin.
+  byId[noorId].isAdmin = true
+  const demoToday = dayIn(byId[noorId].timezone)
+  const pic = (name, w, h, by) => ({ url: `./demo/${name}.webp`, width: w, height: h, credit: byName[by]?.displayName || '', submitterId: byName[by]?.id || null })
+  const used = [pic('dusk', 1600, 1067, 'ines'), pic('shore', 1400, 933, 'maya'), pic('pines', 1200, 1600, 'theo'), pic('field', 1400, 933, 'priya'), pic('canyon', 1400, 933, 'sam')]
+  const submissions = [] // { id, submitterId, url, width, height, credit, status: 'pending' | 'declined', createdAt }
+  const schedule = new Map() // day -> submission id
+  const addSubmission = (p, status = 'pending') => { const s = { id: `s${++nextId}`, status, createdAt: new Date(startedAt - submissions.length * HOUR * 7).toISOString(), ...p }; submissions.push(s); return s }
+  for (let back = 0; back <= 45; back++) schedule.set(addDays(demoToday, -back), addSubmission(used[back % used.length]).id)
+  schedule.set(addDays(demoToday, 1), addSubmission(pic('dunes', 1400, 933, 'maya')).id)
+  schedule.set(addDays(demoToday, 2), addSubmission(pic('night', 1400, 933, 'ines')).id)
+  addSubmission(pic('snow', 1400, 933, 'theo')); addSubmission(pic('field', 1400, 933, 'omar')); addSubmission(pic('shore', 1400, 933, 'priya'))
+  const dayOfSubmission = (id) => { for (const [day, sid] of schedule) if (sid === id) return day; return null }
+  const dailyPhoto = (day) => { const s = submissions.find((x) => x.id === schedule.get(day)); return s ? { url: s.url, width: s.width, height: s.height, credit: s.credit } : null }
+  const shapeSubmission = (s) => {
+    const day = dayOfSubmission(s.id)
+    return { id: s.id, url: s.url, width: s.width, height: s.height, credit: s.credit, createdAt: s.createdAt, by: profile(byId[s.submitterId]), day,
+      state: s.status === 'declined' ? 'declined' : !day ? 'waiting' : day <= dayIn(byId[meId].timezone) ? 'used' : 'scheduled' }
   }
+  const adminOnly = () => { if (!byId[meId]?.isAdmin) throw new Error('Only an admin can do that.') }
   const shape = (p) => ({
     id: p.id, day: p.day, body: p.body, createdAt: p.createdAt, postedFrom: zoneName(p.tz, p.createdAt),
-    photo: p.photo || null,
+    photo: dailyPhoto(p.day), // the photo of the day it was written to
     author: profile(byId[p.authorId]),
     heartCount: [...hearts].filter((k) => k.startsWith(p.id + '|')).length,
     commentCount: comments.filter((c) => c.postId === p.id).length,
@@ -134,6 +152,8 @@ export function createMockApi() {
       }
       if (day && p.day !== day) return false
       if (!readable(p.authorId)) return false
+      // 'following' is you and the people you follow; 'everyone' adds every public account.
+      if (scope === 'following') return p.authorId === meId || accepted(meId, p.authorId)
       return scope === 'user' ? byId[p.authorId].username === username : true
     })
     .sort((a, b) => (a.day === b.day ? b.createdAt.localeCompare(a.createdAt) : b.day.localeCompare(a.day)))
@@ -286,8 +306,38 @@ export function createMockApi() {
     today() {
       const me = byId[meId]
       const day = dayIn(me.timezone)
-      return wait({ day, hasPosted: posts.some((p) => p.authorId === meId && p.day === day), timezone: me.timezone, streak: streakOf(me) })
+      return wait({ day, hasPosted: posts.some((p) => p.authorId === meId && p.day === day), timezone: me.timezone, streak: streakOf(me), photo: dailyPhoto(day) })
     },
+
+    // ---- photos for the days
+    async submitPhoto({ photo, credit }) {
+      if (submissions.filter((s) => s.submitterId === meId && s.status === 'pending' && !dayOfSubmission(s.id)).length >= 5) throw new Error('You have five photos waiting already. Once one is chosen or withdrawn you can send another.')
+      const s = { id: `s${++nextId}`, submitterId: meId, url: URL.createObjectURL(photo.blob), width: photo.width, height: photo.height, credit: (credit || '').trim().slice(0, 60), status: 'pending', createdAt: new Date().toISOString() }
+      submissions.push(s)
+      return wait(shapeSubmission(s))
+    },
+    listMyPhotos: () => wait(submissions.filter((s) => s.submitterId === meId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(shapeSubmission)),
+    async withdrawPhoto(id) {
+      const s = submissions.find((x) => x.id === id && (x.submitterId === meId || byId[meId]?.isAdmin))
+      if (!s || dayOfSubmission(id)) throw new Error('A photo that has been given a day cannot be removed.')
+      drop(submissions, (x) => x.id === id)
+      return wait()
+    },
+    // Admin: the photos waiting to be chosen (oldest first), and the days from `from` on.
+    async listPhotoPool() { adminOnly(); return wait(submissions.filter((s) => s.status === 'pending' && !dayOfSubmission(s.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(shapeSubmission)) },
+    async listPhotoSchedule({ from, days = 14 }) {
+      adminOnly()
+      return wait(Array.from({ length: days }, (_, n) => { const day = addDays(from, n); const s = submissions.find((x) => x.id === schedule.get(day)); return { day, photo: s ? shapeSubmission(s) : null } }))
+    },
+    async schedulePhoto(id, day) {
+      adminOnly()
+      if (schedule.has(day)) throw new Error('That day already has a photo.')
+      if (dayOfSubmission(id)) throw new Error('That photo already has a day.')
+      schedule.set(day, id)
+      return wait()
+    },
+    async unschedulePhoto(day) { adminOnly(); schedule.delete(day); return wait() },
+    async declinePhoto(id) { adminOnly(); const s = submissions.find((x) => x.id === id); if (s && !dayOfSubmission(id)) s.status = 'declined'; return wait() },
     async setTimezone(tz) {
       const me = byId[meId]
       if (!me) return
@@ -315,8 +365,7 @@ export function createMockApi() {
       const n = countWords(plainText(body))
       if (n < MIN_WORDS || n > MAX_WORDS) throw new Error(`Posts are ${MIN_WORDS} to ${MAX_WORDS} words. This one is ${n}.`)
       if (posts.some((p) => p.authorId === meId && p.day === day)) throw new Error('You already posted today. Come back tomorrow.')
-      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd(),
-        photo: photo ? { url: URL.createObjectURL(photo.blob), width: photo.width, height: photo.height } : null }
+      const post = { id: `p${++nextId}`, authorId: meId, day, tz: me.timezone, createdAt: new Date().toISOString(), body: body.replace(/^(\s*\n)+/, '').trimEnd() }
       posts.push(post)
       notifyMentions(post.body, post, null)
       wroteHere = true

@@ -9,6 +9,8 @@ import { ComposeDock } from './components/Composer.jsx'
 import { People, Profile } from './components/Profile.jsx'
 import { Notifications } from './components/Notifications.jsx'
 import { Onboarding } from './components/Onboarding.jsx'
+import { Photos } from './components/Photos.jsx'
+import { FeedSwitch, TodayPhoto, savedFeed } from './components/Today.jsx'
 
 export default function App() {
   const route = useRoute()
@@ -130,6 +132,7 @@ export default function App() {
               if (saved.username !== route.username) location.hash = `u-${saved.username}`
             }} />
         )}
+        {route.name === 'photos' && <Photos user={user} today={today?.day} onToast={(t) => { setToast(t); setVersion((v) => v + 1) }} />}
         {route.name === 'people' && <People username={route.username} kind={route.kind} version={version} />}
       </main>
 
@@ -139,14 +142,18 @@ export default function App() {
   )
 }
 
-// The feed. Writing lives in the pencil button in the corner.
+// Today's photo, then the feed: people you follow, or everyone. Writing opens
+// from the button under the photo or the pencil in the corner.
 function Home({ today, version, onPostDeleted }) {
+  const [feed, setFeed] = useState(savedFeed)
   return (
     <div className="page home">
-      <h1 className="sr-only">Your feed</h1>
+      <h1 className="sr-only">Today's photo and your feed</h1>
+      <TodayPhoto today={today} />
+      <FeedSwitch value={feed} onChange={setFeed} />
       {today && (
-        <Browse scope="following" today={today.day} version={version} onPostDeleted={onPostDeleted}
-          emptyHint="Nothing here yet. Posts from people you follow show up here." />
+        <Browse key={feed} scope={feed} today={today.day} version={version} onPostDeleted={onPostDeleted}
+          emptyHint={feed === 'everyone' ? 'Nothing here yet. Be the first to write today.' : 'Nothing here yet. Posts from people you follow show up here. Everyone has more.'} />
       )}
     </div>
   )

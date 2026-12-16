@@ -100,15 +100,7 @@ export function Composer({ today, onPublished }) {
   return (
     <form className="composer" onSubmit={publish}>
       {/* The writing area fills the window (see .dock in the styles) and scrolls inside itself. */}
-      <Editor id="post-body" label="Your post" value={body} onChange={setBody} placeholder="Start anywhere." extra={
-        <>
-          <input ref={picker} type="file" accept={PHOTO_TYPES} hidden onChange={choosePhoto} />
-          <button type="button" className={`editor-tool is-photo${photo ? ' is-on' : ''}`} aria-label={photo ? 'Change the photo' : 'Add a photo'} title={photo ? 'Change the photo' : 'Add a photo'}
-            disabled={photoBusy} onClick={() => picker.current?.click()}>
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.800" /><circle cx="9" cy="10" r="1.600" fill="currentColor" /><path d="M5 17l4.500-4.500 3.500 3.500 2.500-2.500L20 17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinejoin="round" strokeLinecap="round" /></svg>
-          </button>
-        </>
-      } />
+      <Editor id="post-body" label="Your post" value={body} onChange={setBody} placeholder="Start anywhere." />
       {(photo || photoBusy) && (
         <div className="composer-photo">
           {photo ? <img src={photo.preview} alt="The photo for this post" width={photo.width} height={photo.height} /> : <span className="composer-photo-wait" aria-hidden="true" />}
@@ -147,6 +139,12 @@ export function ComposeDock({ today, onPublished }) {
   const panel = useRef(null)
   const posted = !!today?.hasPosted
 
+  // The "Write to it" button under today's photo opens this window too.
+  useEffect(() => {
+    const on = () => setOpen(true)
+    window.addEventListener('scribl:write', on)
+    return () => window.removeEventListener('scribl:write', on)
+  }, [])
   useEffect(() => {
     if (panel.current) panel.current.inert = !open
     if (!open) return
@@ -168,10 +166,17 @@ export function ComposeDock({ today, onPublished }) {
         <header className="dock-head">
           <div>
             <p className="question-date">{today ? longDate(today.day) : '\u00a0'}</p>
-            <h2 className="question">{QUESTION}</h2>
+            <h2 className="question">{today?.photo ? QUESTION : 'What are you thinking about today?'}</h2>
           </div>
           <button className="icon-btn dock-close" onClick={() => setOpen(false)} aria-label="Close">✕</button>
         </header>
+        {/* What everyone is writing to today. */}
+        {today?.photo && (
+          <figure className="dock-photo">
+            <img src={today.photo.url} alt="Today's photo" width={today.photo.width} height={today.photo.height} />
+            {today.photo.credit && <figcaption>Photo by {today.photo.credit}</figcaption>}
+          </figure>
+        )}
         <Composer today={today} onPublished={() => { setOpen(false); onPublished() }} />
         </div>
       </section>

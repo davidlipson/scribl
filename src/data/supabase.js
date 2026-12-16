@@ -12,7 +12,8 @@ const toProfile = (r, meId) => {
     followerCount: r.follower_count ?? 0, followingCount: r.following_count ?? 0, postCount: r.post_count ?? 0, isMe,
     isPrivate: !!r.is_private, timezone: r.timezone, onboarded: !!r.onboarded_at, streak: r.streak ?? 0,
     followState, followedByMe: followState === 'following', followsMe: !!r.follows_me,
-    canRead: isMe || followState === 'following',
+    canRead: isMe || followState === 'following' || !r.is_private,
+    isAdmin: !!r.is_admin,
   }
 }
 // When a post was written, on the clock of the place it was written: '9:19 AM EST'.
@@ -97,11 +98,27 @@ export function createSupabaseApi(url, key) {
     return path
   }
 
+  // ---- the daily photo. Submitted photos live in a public bucket.
+  const promptUrl = (path) => sb.storage.from('prompt-photos').getPublicUrl(path).data.publicUrl
+  const one = (x) => (Array.isArray(x) ? x[0] : x) || null
+  const toSubmissions = async (rows, today) => {
+    const person = await people(rows.map((r) => r.submitter_id).filter(Boolean))
+    return rows.map((r) => {
+      const day = one(r.daily_photos)?.day || null
+      return { id: r.id, url: promptUrl(r.photo_path), width: r.photo_w, height: r.photo_h, credit: r.credit || '', createdAt: r.created_at,
+        by: r.submitter_id ? person(r.submitter_id) : null, day, path: r.photo_path,
+        state: r.status === 'declined' ? 'declined' : !day ? 'waiting' : day <= today ? 'used' : 'scheduled' }
+    })
+  }
+  const myDay = async () => check(await sb.rpc('today_status')).day
+  // You and the people you follow: what the "Following" feed is made of.
+  const followingIds = async () => [meId, ...check(await sb.from('follows').select('following_id').eq('follower_id', meId).eq('status', 'accepted')).map((r) => r.following_id)]
+
   const toPosts = async (rows) => {
     const person = await people(rows.map((r) => r.author_id))
-    const links = await photoUrls(rows.map((r) => r.photo_path).filter(Boolean))
     return rows.map((r) => ({
-      photo: links.get(r.photo_path) ? { url: links.get(r.photo_path), width: r.photo_w, height: r.photo_h } : null,
+      // The photo of the day the post was written to.
+      photo: r.prompt_path ? { url: promptUrl(r.prompt_path), width: r.prompt_w, height: r.prompt_h, credit: r.prompt_credit || '' } : null,
       id: r.id, day: r.day, body: r.body, createdAt: r.created_at, postedFrom: zoneName(r.tz, r.created_at),
       author: person(r.author_id),
       heartCount: r.heart_count, commentCount: r.comment_count, heartedByMe: r.hearted_by_me,
@@ -111,12 +128,14 @@ export function createSupabaseApi(url, key) {
     const person = await people(rows.map((r) => r.author_id))
     return rows.map((r) => ({ id: r.id, body: r.body, createdAt: r.created_at, author: person(r.author_id) }))
   }
-  // Row level security only returns your own posts and posts by people you follow.
-  const feed = ({ scope, username, author, day, month, query }) => {
+  // Row level security returns your own posts, posts by people you follow and posts by public
+  // accounts. `ids` narrows that to a set of authors (the Following feed).
+  const feed = ({ scope, username, author, day, month, query, ids }) => {
     let q = sb.from('feed_posts')
     return (select, opts) => {
       let s = q.select(select, opts)
       if (scope === 'user') s = s.eq('username', username)
+      if (ids) s = s.in('author_id', ids)
       if (author) s = s.eq('username', author)
       if (day) s = s.eq('day', day)
       if (month) {
@@ -202,6 +221,13 @@ export function createSupabaseApi(url, key) {
     // Stored photos are not removed by the database, so they go first.
     async deleteAccount() {
       await emptyMyFolder('post-photos').catch(() => {})
+      // Photos of mine that were never given a day go too; ones that were used stay, with their credit.
+      const mine = await sb.from('photo_submissions').select('id, photo_path, daily_photos(day)').eq('submitter_id', meId)
+      const unused = (mine.data || []).filter((r) => !one(r.daily_photos))
+      if (unused.length) {
+        await sb.from('photo_submissions').delete().in('id', unused.map((r) => r.id))
+        await sb.storage.from('prompt-photos').remove(unused.map((r) => r.photo_path)).catch(() => {})
+      }
       await emptyMyFolder('avatars').catch(() => {})
       check(await sb.rpc('delete_my_account'))
       await sb.auth.signOut({ scope: 'local' })
@@ -210,18 +236,65 @@ export function createSupabaseApi(url, key) {
     async today() {
       const [status, me] = await Promise.all([sb.rpc('today_status'), sb.from('profile_stats').select('streak').eq('id', meId).maybeSingle()])
       const s = check(status)
-      return { day: s.day, hasPosted: s.has_posted, timezone: s.timezone, streak: check(me)?.streak ?? 0 }
+      const row = check(await sb.from('daily_photos').select('day, photo_submissions(photo_path, photo_w, photo_h, credit)').eq('day', s.day).maybeSingle())
+      const p = one(row?.photo_submissions)
+      return { day: s.day, hasPosted: s.has_posted, timezone: s.timezone, streak: check(me)?.streak ?? 0,
+        photo: p ? { url: promptUrl(p.photo_path), width: p.photo_w, height: p.photo_h, credit: p.credit || '' } : null }
     },
+
+    // ---- photos for the days
+    async submitPhoto({ photo, credit }) {
+      const path = await upload('prompt-photos', photo)
+      try {
+        const row = check(await sb.from('photo_submissions').insert({ submitter_id: meId, photo_path: path, photo_w: photo.width, photo_h: photo.height, credit: (credit || '').trim().slice(0, 60) }).select('*, daily_photos(day)').single())
+        return (await toSubmissions([row], await myDay()))[0]
+      } catch (e) {
+        await sb.storage.from('prompt-photos').remove([path]).catch(() => {})
+        throw e
+      }
+    },
+    async listMyPhotos() {
+      return toSubmissions(check(await sb.from('photo_submissions').select('*, daily_photos(day)').eq('submitter_id', meId).order('created_at', { ascending: false })), await myDay())
+    },
+    // Only a photo with no day can be removed; its file goes with it.
+    async withdrawPhoto(id) {
+      const row = check(await sb.from('photo_submissions').select('photo_path, submitter_id, daily_photos(day)').eq('id', id).maybeSingle())
+      if (!row) return
+      if (one(row.daily_photos)) throw new Error('A photo that has been given a day cannot be removed.')
+      check(await sb.from('photo_submissions').delete().eq('id', id))
+      if (row.submitter_id === meId) await sb.storage.from('prompt-photos').remove([row.photo_path]).catch(() => {})
+    },
+    // Admin: the photos waiting to be chosen (oldest first), and the days from `from` on.
+    async listPhotoPool() {
+      const rows = check(await sb.from('photo_submissions').select('*, daily_photos(day)').eq('status', 'pending').order('created_at').limit(200))
+      return toSubmissions(rows.filter((r) => !one(r.daily_photos)), await myDay())
+    },
+    async listPhotoSchedule({ from, days = 14 }) {
+      const to = new Date(`${from}T12:00:00Z`); to.setUTCDate(to.getUTCDate() + days - 1)
+      const rows = check(await sb.from('daily_photos').select('day, photo_submissions(*)').gte('day', from).lte('day', to.toISOString().slice(0, 10)))
+      const shaped = await toSubmissions(rows.map((r) => ({ ...one(r.photo_submissions), daily_photos: { day: r.day } })), await myDay())
+      const byDay = new Map(shaped.map((s) => [s.day, s]))
+      return Array.from({ length: days }, (_, n) => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); const day = d.toISOString().slice(0, 10); return { day, photo: byDay.get(day) || null } })
+    },
+    async schedulePhoto(id, day) {
+      const r = await sb.from('daily_photos').insert({ day, submission_id: id, chosen_by: meId })
+      if (r.error?.code === '23505') throw new Error('That day already has a photo, or that photo already has a day.')
+      check(r)
+    },
+    async unschedulePhoto(day) { check(await sb.from('daily_photos').delete().eq('day', day)) },
+    async declinePhoto(id) { check(await sb.from('photo_submissions').update({ status: 'declined' }).eq('id', id)) },
     async setTimezone(tz) { if (meId) check(await sb.rpc('set_my_timezone', { tz })) },
 
     async listPosts({ scope, username, author, day, month, query, page = 1, pageSize = 9 }) {
-      const { data, count } = check(await feed({ scope, username, author, day, month, query })('*', { count: 'exact' })
+      const ids = scope === 'following' ? await followingIds() : null
+      const { data, count } = check(await feed({ scope, username, author, day, month, query, ids })('*', { count: 'exact' })
         .order('day', { ascending: false }).order('created_at', { ascending: false })
         .range((page - 1) * pageSize, page * pageSize - 1))
       return { posts: await toPosts(data), total: count }
     },
     async postDays({ scope, username, from, to }) {
-      const rows = check(await feed({ scope, username })('day').gte('day', from).lte('day', to))
+      const ids = scope === 'following' ? await followingIds() : null
+      const rows = check(await feed({ scope, username, ids })('day').gte('day', from).lte('day', to))
       return [...new Set(rows.map((r) => r.day))]
     },
     // Null when there is no such post or it is by someone I do not follow.

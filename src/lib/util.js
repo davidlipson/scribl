@@ -58,6 +58,8 @@ export function parseRoute(hash) {
   // An invite link (#invite-<handle>) shows the inviter's profile once you are in.
   const invite = h.match(/^invite-([a-z0-9]+)$/)
   if (invite) return { name: 'profile', username: invite[1] }
+  // Send in a photo; admins choose the photo for each day here too.
+  if (h === 'photos') return { name: 'photos' }
   const m = h.match(/^u-([a-z0-9]+?)(?:-(followers|following|requests))?$/)
   if (m) return m[2] ? { name: 'people', username: m[1], kind: m[2] } : { name: 'profile', username: m[1] }
   return { name: 'home' }
