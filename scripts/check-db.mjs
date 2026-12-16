@@ -31,6 +31,7 @@ await db.exec(read('../supabase/migrations/0008_photos.sql'))
 await db.exec(read('../supabase/migrations/0010_mentions.sql'))
 await db.exec(read('../supabase/migrations/0011_digest_tags.sql'))
 await db.exec(read('../supabase/migrations/0012_digest_tagged_first.sql'))
+await db.exec(read('../supabase/migrations/0013_daily_photo.sql'))
 await db.exec(read('../supabase/seed.sql'))
 
 let failed = 0
@@ -106,7 +107,8 @@ await db.exec(`grant usage on schema public, auth to authenticated;
   grant all on all tables in schema public to authenticated;
   set role authenticated`)
 const seen = await one(`select count(*)::int n, count(*) filter (where username = 'jude')::int jude from feed_posts`)
-ok('feed shows only you and people you follow', seen.n === counts.posts + 1 - 3 && seen.jude === 0, JSON.stringify(seen))
+// Daily photo version: public accounts can be read by everyone; a private account you do not follow (Jude) cannot.
+ok('feed shows everyone public, and nobody private you do not follow', seen.n > counts.posts + 1 - 3 && seen.jude === 0, JSON.stringify(seen))
 const judePost = '10000000-0000-4000-8000-000000000006'
 ok('cannot read comments or hearts on an unfollowed post', (await one(`select (select count(*) from comments where post_id = $1)::int + (select count(*) from hearts where post_id = $1)::int n`, [judePost])).n === 0)
 ok('cannot heart an unfollowed post', await fails('insert into hearts (post_id, user_id) values ($1, $2)', [judePost, noor]))
@@ -263,7 +265,8 @@ ok('deleting your post frees the day', (await one('select today_status() s')).s.
 await db.query('insert into posts (author_id, body) values ($1, $2)', [sol, words(110)])
 ok('and you can post again that day', await streak() === 6)
 await as(noor)
-ok('streak: 0 for someone whose posts you cannot read', await streak() === 0)
+ok('streak: visible for a public account you do not follow', await streak() === 6)
+ok('streak: 0 for someone whose posts you cannot read', (await one('select streak from profile_stats where id = $1', [jude])).streak === 0)
 
 // Suggestions for someone new.
 await as(bo)
@@ -291,6 +294,44 @@ ok('nor a file in another person\'s folder', await fails(`update profiles set av
 await db.query(`update profiles set avatar_url = $2 where id = $1`, [snapper, `https://x.supabase.co/storage/v1/object/public/avatars/${snapper}/a.webp`])
 ok('but one in your own folder is fine', !!(await one('select avatar_url from profiles where id = $1', [snapper])).avatar_url)
 await admin('delete from auth.users where id = $1', [snapper])
+
+// ---- the daily photo
+const shooter = await signUp('shooter'), chooser = await signUp('chooser'), shy = await signUp('shyone', 'America/Toronto', true)
+await admin('update profiles set is_admin = true where id = $1', [chooser])
+await as(shooter)
+ok('nobody can make themselves an admin', await fails('update profiles set is_admin = true where id = $1', [shooter]))
+ok('a photo must be sent from your own folder', await fails('insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h) values ($1, $2, 1600, 1067)', [shooter, `${noor}/a.webp`]))
+await db.query(`insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h, credit) values ($1, $2, 1600, 1067, 'Shooter')`, [shooter, `${shooter}/a.webp`])
+const sub = (await one('select id from photo_submissions where submitter_id = $1', [shooter])).id
+const theDay = (await one('select scribl_today() as d')).d
+ok('only an admin can give a photo a day', await fails('insert into daily_photos (day, submission_id, chosen_by) values ($1, $2, $3)', [theDay, sub, shooter]))
+for (let k = 0; k < 4; k++) await db.query('insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h) values ($1, $2, 800, 600)', [shooter, `${shooter}/more${k}.webp`])
+ok('five photos can wait at once, not six', await fails('insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h) values ($1, $2, 800, 600)', [shooter, `${shooter}/six.webp`]))
+await as(noor)
+ok('other people cannot see a photo that is still waiting', (await one('select count(*)::int n from photo_submissions where submitter_id = $1', [shooter])).n === 0)
+await as(chooser)
+ok('an admin sees every waiting photo', (await one('select count(*)::int n from photo_submissions where submitter_id = $1', [shooter])).n === 5)
+await db.query('insert into daily_photos (day, submission_id, chosen_by) values ($1, $2, $3)', [theDay, sub, chooser])
+await db.query(`insert into daily_photos (day, submission_id, chosen_by) values (latest_day_on_earth() + 3, (select id from photo_submissions where photo_path = $1), $2)`, [`${shooter}/more0.webp`, chooser])
+ok('one photo per day, and a photo is used once', await fails('insert into daily_photos (day, submission_id, chosen_by) values ($1, $2, $3)', [theDay, sub, chooser])
+  && await fails(`insert into daily_photos (day, submission_id, chosen_by) values (latest_day_on_earth() + 9, $1, $2)`, [sub, chooser]))
+await as(shooter)
+ok('a chosen photo cannot be withdrawn', await fails('delete from photo_submissions where id = $1', [sub]))
+await db.query('insert into posts (author_id, body) values ($1, $2)', [shooter, `Written to the photo ${body120}`])
+await as(shy)
+await db.query('insert into posts (author_id, body) values ($1, $2)', [shy, `Private writing ${body120}`])
+await as(noor)
+const seenPhoto = await one('select prompt_path, prompt_w, prompt_credit from feed_posts where author_id = $1', [shooter])
+ok('everyone can read a public account\'s post, with the day\'s photo', seenPhoto?.prompt_path === `${shooter}/a.webp` && seenPhoto.prompt_w === 1600 && seenPhoto.prompt_credit === 'Shooter')
+ok('but not a private account\'s', (await one('select count(*)::int n from feed_posts where author_id = $1', [shy])).n === 0)
+ok('today\'s photo can be read, a future one cannot', (await one('select count(*)::int n from daily_photos where day = $1', [theDay])).n === 1 && (await one('select count(*)::int n from daily_photos where day > latest_day_on_earth()')).n === 0)
+ok('only you are told that you are an admin', (await one('select is_admin from profile_stats where id = $1', [chooser])).is_admin === false)
+await as(chooser)
+ok('and you are', (await one('select is_admin from profile_stats where id = $1', [chooser])).is_admin === true)
+await admin('delete from auth.users where id = $1', [shooter])
+ok('a used photo outlives its sender\'s account', (await admin('select submitter_id, credit from photo_submissions where id = $1', [sub]))?.credit === 'Shooter')
+await admin('delete from daily_photos'); await admin('delete from photo_submissions')
+for (const id of [chooser, shy]) await admin('delete from auth.users where id = $1', [id])
 
 // ---- tagging
 const tagger = await signUp('tagger'), tagfan = await signUp('tagfan'), tagstranger = await signUp('tagstranger')

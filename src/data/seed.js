@@ -2,7 +2,8 @@
 // Everyone here is made up.
 
 // The one question everyone answers, every day.
-export const QUESTION = 'What are you thinking about today?'
+// The line above the writing box. The day's photo is the real prompt.
+export const QUESTION = 'What does today’s photo bring up?'
 
 export const users = [
   { id: '00000000-0000-4000-8000-000000000001', username: 'noor', timezone: 'America/Toronto', isPrivate: true, displayName: 'Noor Haddad', bio: 'Product designer. Writing before coffee, mostly about small things.' },

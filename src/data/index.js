@@ -16,7 +16,16 @@
 //   comment:      { id, body, createdAt, author (a profile) }
 //   notification: { id, kind ('follow' | 'follow_request' | 'request_accepted' | 'heart' | 'comment'),
 //                   createdAt, read, actor (a profile), postId or null, postExcerpt or null }
-//   today():      { day, hasPosted, timezone, streak }   day is in my time zone
+//   today():      { day, hasPosted, timezone, streak, photo }   day is in my time zone; photo is the day's photo or null
+//
+//   THE DAILY PHOTO (this branch). Each day has one photo and everyone writes to it.
+//   post.photo is the photo of the day the post was written to: { url, width, height, credit } or null.
+//   listPosts scope: 'following' (you and people you follow), 'everyone' (plus every public account), 'user'.
+//   A submitted photo: { id, url, width, height, credit, createdAt, by (a profile or null), day or null,
+//                        state: 'waiting' | 'scheduled' | 'used' | 'declined' }
+//   submitPhoto({ photo, credit }), listMyPhotos(), withdrawPhoto(id)
+//   Admins (user.isAdmin): listPhotoPool(), listPhotoSchedule({ from, days }) -> [{ day, photo or null }],
+//                          schedulePhoto(id, day), unschedulePhoto(day), declinePhoto(id)
 //
 //   listHearts(postId)   -> [profile]   who hearted a post, newest first
 //
