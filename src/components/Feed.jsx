@@ -6,6 +6,7 @@ import { excerpt, formatDay, formatMonth } from '../lib/util.js'
 import { Avatar, CommentIcon, FollowButton, HeartButton, LockIcon } from './ui.jsx'
 import { Calendar, MonthPicker } from './Calendar.jsx'
 import { PostModal } from './PostModal.jsx'
+import { DayTile, FeedSwitch } from './Today.jsx'
 
 const PAGE_SIZE = 9
 
@@ -24,7 +25,10 @@ const TOPBAR_HEIGHT = 66
 // their posts, or follow someone new from the button on their row.
 // On the home page the control lives in the top bar; on a profile it sits
 // above the posts and moves up into the top bar once you scroll past it.
-export function Browse({ scope, username, today, version, emptyHint, emptyDayHint, onPostDeleted }) {
+// On the home page `onFeed` adds the Following | Everyone choice beside the
+// search, and `todayInfo` (today's photo and whether you have written) makes
+// the posts lay out day by day around each day's photo.
+export function Browse({ scope, username, today, version, emptyHint, emptyDayHint, onPostDeleted, onFeed, todayInfo }) {
   // The main feed filters by day ('YYYY-MM-DD'); a profile filters by month ('YYYY-MM').
   const onProfile = scope === 'user'
   const [day, setDay] = useState(null)
@@ -147,6 +151,7 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
           </ul>
         )}
       </div>
+      {onFeed && <FeedSwitch value={scope} onChange={onFeed} />}
       {!open && person && <button className="chip is-on" onClick={() => setPerson(null)} aria-label={`Stop showing only ${person.displayName}`}>{person.isMe ? 'You' : person.displayName} <span aria-hidden="true">✕</span></button>}
       {!open && day && <button className="chip is-on" onClick={() => setDay(null)} aria-label={`Clear date ${dayLabel}`}>{dayLabel} <span aria-hidden="true">✕</span></button>}
       {!open && query && <button className="chip is-on" onClick={() => setText('')} aria-label={`Clear search ${query}`}>“{query}” <span aria-hidden="true">✕</span></button>}
@@ -158,14 +163,14 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
       {inTopbar ? createPortal(bar, slot) : bar}
       <PostGrid key={`${scope}|${username}|${day}|${query}|${person?.id}`} scope={scope} username={username} author={person?.username}
         day={onProfile ? null : day} month={onProfile ? day : null} query={query} today={today} version={version + followed}
-        emptyHint={emptyHint} emptyDayHint={emptyDayHint} onPostDeleted={onPostDeleted} />
+        emptyHint={emptyHint} emptyDayHint={emptyDayHint} onPostDeleted={onPostDeleted} todayInfo={todayInfo} />
     </div>
   )
 }
 
 // Loads the first page, then the next one each time the bottom of the grid
 // comes near the viewport.
-function PostGrid({ scope, username, author, day, month, query, today, version, emptyHint, emptyDayHint, onPostDeleted }) {
+function PostGrid({ scope, username, author, day, month, query, today, version, emptyHint, emptyDayHint, onPostDeleted, todayInfo }) {
   const [posts, setPosts] = useState(null)
   const [total, setTotal] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -215,18 +220,38 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
 
   if (error && !posts) return <p className="empty">Could not load posts. {error}</p>
   if (!posts) return <div className="grid-loading" aria-busy="true" />
-  if (!posts.length) return <p className="empty">{query || author ? 'No posts match that search.' : day || month ? emptyDayHint || 'Nobody you follow posted on this day.' : emptyHint || 'No posts yet.'}</p>
+  const nothing = <p className="empty">{query || author ? 'No posts match that search.' : day || month ? emptyDayHint || 'Nobody you follow posted on this day.' : emptyHint || 'No posts yet.'}</p>
+  // Home page: posts are laid out day by day, each day around its photo.
+  // Today comes first even before anyone has written (unless you are searching).
+  const byDay = !!todayInfo
+  const filtered = !!(query || author || day)
+  const groups = []
+  if (byDay) {
+    if (!filtered) groups.push({ day: todayInfo.day, photo: todayInfo.photo, posts: [] })
+    for (const p of posts) {
+      let g = groups.find((x) => x.day === p.day)
+      if (!g) groups.push(g = { day: p.day, photo: p.photo, posts: [] })
+      g.posts.push(p)
+    }
+  }
+  if (!posts.length && !groups.length) return nothing
 
   const openIndex = posts.findIndex((p) => p.id === openId)
   const open = posts[openIndex]
 
   return (
     <>
-      <Masonry items={posts} render={(post) => (
-        <PostCard key={post.id} post={post} today={today} mine={scope !== 'user' && post.author.isMe}
-          onOpen={() => { setToComment(false); setOpenId(post.id) }}
-          onComment={() => { setToComment(true); setOpenId(post.id) }} onHeart={() => heart(post)} />
-      )} />
+      {(byDay ? groups : [{ day: 'all', posts }]).map((g) => (
+        <Masonry key={g.day} items={g.posts}
+          hero={byDay && (g.photo || g.day === todayInfo.day)
+            ? <DayTile day={g.day} today={today} photo={g.photo} isToday={g.day === todayInfo.day} hasPosted={todayInfo.hasPosted} /> : null}
+          render={(post) => (
+            <PostCard key={post.id} post={post} today={today} mine={scope !== 'user' && post.author.isMe}
+              onOpen={() => { setToComment(false); setOpenId(post.id) }}
+              onComment={() => { setToComment(true); setOpenId(post.id) }} onHeart={() => heart(post)} />
+          )} />
+      ))}
+      {!posts.length && nothing}
       {hasMore && <div ref={sentinel} className="grid-more" aria-busy={busy}>{error ? <button className="link" onClick={() => load(loadedPages.current + 1)}>Could not load more. Try again</button> : <span className="dots" aria-label="Loading more posts"><i /><i /><i /></span>}</div>}
       {/* If you followed or unfollowed from the opened post, the feed is out of
           date. Reload only after the post has finished shrinking back into its
@@ -265,28 +290,43 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
 
 // Pinterest-style columns: each card goes into whichever column is shortest
 // so far, which keeps reading order roughly left to right, newest first.
-function Masonry({ items, render }) {
+// `hero` is an optional square that sits at the top left, two columns wide
+// (one on a phone); the columns under it start below it and the others
+// start level with its top.
+const GAP = 28
+function Masonry({ items, render, hero }) {
   const ref = useRef(null)
   const [cols, setCols] = useState(3)
+  const [width, setWidth] = useState(900)
   useEffect(() => {
-    const measure = () => { const w = ref.current?.clientWidth || 900; setCols(w < 520 ? 1 : w < 820 ? 2 : w < 1180 ? 3 : 4) }
+    const measure = () => { const w = ref.current?.clientWidth || 900; setWidth(w); setCols(w < 520 ? 1 : w < 820 ? 2 : w < 1180 ? 3 : 4) }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(ref.current)
     return () => ro.disconnect()
   }, [])
   const columns = useMemo(() => {
-    const out = Array.from({ length: cols }, () => ({ height: 0, items: [] }))
+    const span = hero ? Math.min(2, cols) : 0
+    const colWidth = (width - (cols - 1) * GAP) / cols
+    const heroHeight = span * colWidth + (span - 1) * GAP + GAP
+    const out = Array.from({ length: cols }, (_, i) => ({ height: i < span ? heroHeight : 0, items: [] }))
     for (const item of items) {
       const shortest = out.reduce((a, b) => (b.height < a.height ? b : a))
       shortest.items.push(item)
       shortest.height += 130 + excerpt(item).length * 0.62
     }
     return out
-  }, [items, cols])
+  }, [items, cols, width, !!hero])
+  const column = (col, i) => <div className="masonry-col" key={i}>{col.items.map(render)}</div>
+  if (!hero) return <div className="masonry" ref={ref} style={{ '--cols': cols }}>{columns.map(column)}</div>
+  const span = Math.min(2, cols)
   return (
-    <div className="masonry" ref={ref}>
-      {columns.map((col, i) => <div className="masonry-col" key={i}>{col.items.map(render)}</div>)}
+    <div className="masonry has-hero" ref={ref} style={{ '--cols': cols, '--span': span }}>
+      <div className="masonry-lead">
+        {hero}
+        {columns.slice(0, span).map(column)}
+      </div>
+      {columns.slice(span).map((col, i) => column(col, i + span))}
     </div>
   )
 }

@@ -10,7 +10,7 @@ import { People, Profile } from './components/Profile.jsx'
 import { Notifications } from './components/Notifications.jsx'
 import { Onboarding } from './components/Onboarding.jsx'
 import { Photos, SubmitPhotoDialog } from './components/Photos.jsx'
-import { FeedSwitch, TodayPhoto, savedFeed } from './components/Today.jsx'
+import { savedFeed } from './components/Today.jsx'
 
 export default function App() {
   const route = useRoute()
@@ -143,17 +143,16 @@ export default function App() {
   )
 }
 
-// Today's photo, then the feed: people you follow, or everyone. Writing opens
-// from the button under the photo or the pencil in the corner.
+// The feed, day by day: each day's photo is a large square at the top left of
+// that day's posts. Following or Everyone is chosen beside the search in the
+// top bar. Writing opens from the button on today's photo or the pencil.
 function Home({ today, version, onPostDeleted }) {
   const [feed, setFeed] = useState(savedFeed)
   return (
     <div className="page home">
       <h1 className="sr-only">Today's photo and your feed</h1>
-      <TodayPhoto today={today} />
-      <FeedSwitch value={feed} onChange={setFeed} />
       {today && (
-        <Browse key={feed} scope={feed} today={today.day} version={version} onPostDeleted={onPostDeleted}
+        <Browse scope={feed} onFeed={setFeed} todayInfo={today} today={today.day} version={version} onPostDeleted={onPostDeleted}
           emptyHint={feed === 'everyone' ? 'Nothing here yet. Be the first to write today.' : 'Nothing here yet. Posts from people you follow show up here. Everyone has more.'} />
       )}
     </div>

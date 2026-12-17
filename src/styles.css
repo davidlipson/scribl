@@ -401,8 +401,12 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 
 /* ---- the wall of cards */
 .grid-loading { min-height: 320px; }
-.masonry { display: flex; gap: 28px; align-items: flex-start; }
-.masonry-col { flex: 1; min-width: 0; display: grid; gap: 28px; }
+.masonry { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 28px; align-items: start; }
+.masonry-col { min-width: 0; display: grid; gap: 28px; }
+/* A day's photo: a square two columns wide at the top left, with the first columns continuing under it. */
+.masonry.has-hero + .masonry.has-hero, .masonry + .masonry { margin-top: 44px; }
+.masonry-lead { grid-column: span var(--span, 2); display: grid; grid-template-columns: repeat(var(--span, 2), minmax(0, 1fr)); gap: 28px; align-items: start; min-width: 0; }
+.masonry-lead > .day-tile { grid-column: 1 / -1; }
 .card-slot { perspective: 1400px; min-width: 0; }
 /* Glass: a translucent pane with a lit top-left edge. Two light layers sit
    between the pane and the text: a resting sheen, and a glare that follows
@@ -667,22 +671,32 @@ img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .editor-wrap .mention-pop { bottom: 56px; }
 
 /* ================= the daily photo (this branch) ================= */
-/* Top of the home page: today's photo beside a few words and the way in to writing. */
-.today { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: clamp(18px, 3vw, 36px); align-items: center; padding: clamp(14px, 2vw, 22px); border-radius: 28px; margin-bottom: 22px; }
-.today.is-loading { min-height: 220px; }
-.today.is-empty { grid-template-columns: 1fr; padding: clamp(22px, 4vw, 40px); }
-.today-photo { margin: 0; justify-self: center; width: min(100%, calc(min(58vh, 520px) * var(--ratio))); }
-.today-photo img { display: block; width: 100%; height: auto; border-radius: 20px; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: 0 0 0 1px var(--line); }
-.today-words { display: grid; gap: 10px; align-content: center; padding: 6px clamp(4px, 1vw, 14px); min-width: 0; }
-.today-words .question { font-size: clamp(1.625rem, 3vw, 2.25rem); }
-.today-note { color: var(--muted); max-width: 44ch; }
-.today-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-@media (max-width: 760px) { .today { grid-template-columns: 1fr; } }
+/* The day's photo in the grid: a square, the photo filling it, words and buttons on a glass strip along the bottom. */
+.day-tile { position: relative; aspect-ratio: 1; border-radius: 26px; overflow: hidden; isolation: isolate; display: flex; align-items: flex-end; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-1); }
+.day-tile-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+.day-tile-words { flex: 1; min-width: 0; margin: clamp(10px, 1.6vw, 16px); padding: clamp(14px, 2vw, 22px); border-radius: 20px; display: grid; gap: 4px;
+  background: color-mix(in srgb, var(--page) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 0 0 1px var(--glass-edge); }
+.day-tile-date { color: var(--muted); font-size: 0.875rem; }
+.day-tile-title { font-size: clamp(1.5rem, 2.6vw, 2.125rem); line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; }
+.day-tile-credit, .day-tile-note { color: var(--muted); font-size: 0.875rem; }
+.day-tile-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+/* Earlier days: just a small label in the corner. */
+.day-tile:not(.is-today) .day-tile-words { flex: none; padding: 10px 16px; }
+.day-tile:not(.is-today) .day-tile-date { color: var(--ink); font-weight: 500; font-size: 0.9375rem; }
+.day-tile.is-empty { aspect-ratio: auto; min-height: 260px; }
+.day-tile.is-empty .day-tile-words { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-/* Following | Everyone */
-.feed-switch { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 20px; border-radius: 999px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); }
-.feed-switch button { border: 0; background: none; padding: 7px 18px; border-radius: 999px; color: var(--muted); font-weight: 500; transition: background 0.2s, color 0.2s; }
+/* Following | Everyone, beside the search in the top bar */
+.feed-switch { flex: none; display: inline-flex; gap: 2px; height: 38px; padding: 3px; border-radius: 999px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); }
+.feed-switch button { border: 0; background: none; padding: 0 14px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 0.9375rem; transition: background 0.2s, color 0.2s; }
 .feed-switch button.is-on { background: var(--solid); color: var(--on-solid); }
+/* On a phone the open search box needs the room. */
+@media (max-width: 640px) {
+  .filter-bar:has(.search-wrap.is-open) .feed-switch { display: none; }
+  .feed-switch button:not(.is-on) { display: none; }
+  .feed-switch button.is-on { background: none; color: var(--ink); padding: 0 12px; font-size: 0.875rem; }
+  .feed-switch button.is-on::after { content: '⇄'; margin-left: 6px; color: var(--muted); }
+}
 
 /* The photo above the writing box, and its credit there and in an open post. */
 .dock-photo { margin: 0; flex: none; display: grid; justify-items: start; gap: 6px; }
@@ -714,7 +728,8 @@ img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .photo-date { background: var(--surface); color: var(--ink); border: 0; box-shadow: 0 0 0 1px var(--line); border-radius: 999px; padding: 5px 10px; font-size: 0.8125rem; }
 .photo-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .photo-days li { display: grid; gap: 6px; padding: 8px; border-radius: 16px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); justify-items: start; font-size: 0.875rem; }
-.photo-days img, .photo-days-none { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.photo-days img, .photo-days-none { width: 100%; min-width: 0; justify-self: stretch; box-sizing: border-box; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.photo-days li { min-width: 0; }
 .photo-days-none { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--ink) 6%, transparent) 8px 9px); box-shadow: inset 0 0 0 1px var(--line); }
 .photo-days strong { font-weight: 500; }
 
