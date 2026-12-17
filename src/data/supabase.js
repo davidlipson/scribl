@@ -221,14 +221,7 @@ export function createSupabaseApi(url, key) {
     // Stored photos are not removed by the database, so they go first.
     async deleteAccount() {
       await emptyMyFolder('post-photos').catch(() => {})
-      // Photos of mine that were never given a day go too; ones that were used stay, with their credit.
-      const mine = await sb.from('photo_submissions').select('id, photo_path, daily_photos(day)').eq('submitter_id', meId)
-      const unused = (mine.data || []).filter((r) => !one(r.daily_photos))
-      if (unused.length) {
-        await sb.from('photo_submissions').delete().in('id', unused.map((r) => r.id))
-        await sb.storage.from('prompt-photos').remove(unused.map((r) => r.photo_path)).catch(() => {})
-      }
-      await emptyMyFolder('avatars').catch(() => {})
+      // Photos I sent in stay with the site (unsent to anyone until an admin chooses them); only the link to me goes.
       check(await sb.rpc('delete_my_account'))
       await sb.auth.signOut({ scope: 'local' })
     },
@@ -246,23 +239,12 @@ export function createSupabaseApi(url, key) {
     async submitPhoto({ photo, credit }) {
       const path = await upload('prompt-photos', photo)
       try {
-        const row = check(await sb.from('photo_submissions').insert({ submitter_id: meId, photo_path: path, photo_w: photo.width, photo_h: photo.height, credit: (credit || '').trim().slice(0, 60) }).select('*, daily_photos(day)').single())
-        return (await toSubmissions([row], await myDay()))[0]
+        // Nothing is read back: only an admin can see what was sent.
+        check(await sb.from('photo_submissions').insert({ submitter_id: meId, photo_path: path, photo_w: photo.width, photo_h: photo.height, credit: (credit || '').trim().slice(0, 60) }))
       } catch (e) {
         await sb.storage.from('prompt-photos').remove([path]).catch(() => {})
         throw e
       }
-    },
-    async listMyPhotos() {
-      return toSubmissions(check(await sb.from('photo_submissions').select('*, daily_photos(day)').eq('submitter_id', meId).order('created_at', { ascending: false })), await myDay())
-    },
-    // Only a photo with no day can be removed; its file goes with it.
-    async withdrawPhoto(id) {
-      const row = check(await sb.from('photo_submissions').select('photo_path, submitter_id, daily_photos(day)').eq('id', id).maybeSingle())
-      if (!row) return
-      if (one(row.daily_photos)) throw new Error('A photo that has been given a day cannot be removed.')
-      check(await sb.from('photo_submissions').delete().eq('id', id))
-      if (row.submitter_id === meId) await sb.storage.from('prompt-photos').remove([row.photo_path]).catch(() => {})
     },
     // Admin: the photos waiting to be chosen (oldest first), and the days from `from` on.
     async listPhotoPool() {

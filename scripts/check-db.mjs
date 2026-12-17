@@ -302,7 +302,7 @@ await as(shooter)
 ok('nobody can make themselves an admin', await fails('update profiles set is_admin = true where id = $1', [shooter]))
 ok('a photo must be sent from your own folder', await fails('insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h) values ($1, $2, 1600, 1067)', [shooter, `${noor}/a.webp`]))
 await db.query(`insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h, credit) values ($1, $2, 1600, 1067, 'Shooter')`, [shooter, `${shooter}/a.webp`])
-const sub = (await one('select id from photo_submissions where submitter_id = $1', [shooter])).id
+const sub = (await admin('select id from photo_submissions where submitter_id = $1', [shooter])).id
 const theDay = (await one('select scribl_today() as d')).d
 ok('only an admin can give a photo a day', await fails('insert into daily_photos (day, submission_id, chosen_by) values ($1, $2, $3)', [theDay, sub, shooter]))
 for (let k = 0; k < 4; k++) await db.query('insert into photo_submissions (submitter_id, photo_path, photo_w, photo_h) values ($1, $2, 800, 600)', [shooter, `${shooter}/more${k}.webp`])
@@ -316,7 +316,11 @@ await db.query(`insert into daily_photos (day, submission_id, chosen_by) values 
 ok('one photo per day, and a photo is used once', await fails('insert into daily_photos (day, submission_id, chosen_by) values ($1, $2, $3)', [theDay, sub, chooser])
   && await fails(`insert into daily_photos (day, submission_id, chosen_by) values (latest_day_on_earth() + 9, $1, $2)`, [sub, chooser]))
 await as(shooter)
-ok('a chosen photo cannot be withdrawn', await fails('delete from photo_submissions where id = $1', [sub]))
+ok('you cannot see the photos you sent, only one whose day has begun', (await one('select count(*)::int n from photo_submissions')).n === 1)
+await db.query('delete from photo_submissions where submitter_id = $1', [shooter])
+await db.query(`update photo_submissions set credit = 'changed' where submitter_id = $1`, [shooter])
+const kept = await admin(`select count(*)::int n, count(*) filter (where credit = 'changed')::int changed from photo_submissions where submitter_id = $1`, [shooter])
+ok('nor remove or change them', kept.n === 5 && kept.changed === 0, JSON.stringify(kept))
 await db.query('insert into posts (author_id, body) values ($1, $2)', [shooter, `Written to the photo ${body120}`])
 await as(shy)
 await db.query('insert into posts (author_id, body) values ($1, $2)', [shy, `Private writing ${body120}`])

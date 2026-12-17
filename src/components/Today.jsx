@@ -1,4 +1,5 @@
 import { longDate, store } from '../lib/util.js'
+import { openSubmitPhoto } from './Photos.jsx'
 
 // The top of the home page: today's photo, which is what everyone writes to,
 // and the choice between posts from people you follow and posts from everyone.
@@ -23,7 +24,7 @@ export function TodayPhoto({ today }) {
         </p>
         <div className="today-actions">
           <button className="btn btn-primary" onClick={write}>{hasPosted ? 'You wrote today' : photo ? 'Write to it' : 'Write today’s post'}</button>
-          <a className="btn btn-quiet" href="#photos">Submit a photo</a>
+          <button className="btn btn-quiet" onClick={openSubmitPhoto}>Submit a photo</button>
         </div>
       </div>
     </section>

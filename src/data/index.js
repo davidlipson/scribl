@@ -23,7 +23,7 @@
 //   listPosts scope: 'following' (you and people you follow), 'everyone' (plus every public account), 'user'.
 //   A submitted photo: { id, url, width, height, credit, createdAt, by (a profile or null), day or null,
 //                        state: 'waiting' | 'scheduled' | 'used' | 'declined' }
-//   submitPhoto({ photo, credit }), listMyPhotos(), withdrawPhoto(id)
+//   submitPhoto({ photo, credit }) is all a person can do with photos; nothing is returned and they cannot see what they sent.
 //   Admins (user.isAdmin): listPhotoPool(), listPhotoSchedule({ from, days }) -> [{ day, photo or null }],
 //                          schedulePhoto(id, day), unschedulePhoto(day), declinePhoto(id)
 //

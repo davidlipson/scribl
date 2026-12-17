@@ -9,7 +9,7 @@ import { ComposeDock } from './components/Composer.jsx'
 import { People, Profile } from './components/Profile.jsx'
 import { Notifications } from './components/Notifications.jsx'
 import { Onboarding } from './components/Onboarding.jsx'
-import { Photos } from './components/Photos.jsx'
+import { Photos, SubmitPhotoDialog } from './components/Photos.jsx'
 import { FeedSwitch, TodayPhoto, savedFeed } from './components/Today.jsx'
 
 export default function App() {
@@ -132,6 +132,7 @@ export default function App() {
               if (saved.username !== route.username) location.hash = `u-${saved.username}`
             }} />
         )}
+        <SubmitPhotoDialog onToast={setToast} />
         {route.name === 'photos' && <Photos user={user} today={today?.day} onToast={(t) => { setToast(t); setVersion((v) => v + 1) }} />}
         {route.name === 'people' && <People username={route.username} kind={route.kind} version={version} />}
       </main>

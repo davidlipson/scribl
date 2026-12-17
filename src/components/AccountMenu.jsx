@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { openSubmitPhoto } from './Photos.jsx'
 import { api } from '../data/index.js'
 import { Avatar } from './ui.jsx'
 import { ModeItems } from './ModeSwitch.jsx'
@@ -33,12 +34,20 @@ export function AccountMenu({ user, mode, onChooseMode, onInvited }) {
             </span>
             Your profile
           </a>
-          <a className="mode-item" role="menuitem" href="#photos" onClick={() => setOpen(false)}>
+          <button className="mode-item" role="menuitem" onClick={() => { setOpen(false); openSubmitPhoto() }}>
             <span className="menu-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.500" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.800" /><circle cx="9" cy="10" r="1.600" fill="currentColor" /><path d="M5 17l4.500-4.500 3.500 3.500 2.500-2.500L20 17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinejoin="round" strokeLinecap="round" /></svg>
             </span>
-            {user.isAdmin ? 'Photos and days' : 'Submit a photo'}
-          </a>
+            Submit a photo
+          </button>
+          {user.isAdmin && (
+            <a className="mode-item" role="menuitem" href="#photos" onClick={() => setOpen(false)}>
+              <span className="menu-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.500" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.800" /><circle cx="9" cy="10" r="1.600" fill="currentColor" /><path d="M5 17l4.500-4.500 3.500 3.500 2.500-2.500L20 17" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinejoin="round" strokeLinecap="round" /></svg>
+            </span>
+              Choose photos
+            </a>
+          )}
           <button className="mode-item" role="menuitem" onClick={async () => { setOpen(false); const link = inviteLink(user.username); onInvited(await copyText(link), link) }}>
             <span className="menu-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="10" cy="8.500" r="3.500" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M3.500 19.500c.700-3.300 3.300-5 6.500-5 1.300 0 2.500.300 3.500.800M18 14v6M15 17h6" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" /></svg>

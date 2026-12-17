@@ -114,8 +114,9 @@ All in the database (`supabase/migrations/0001_init.sql`), so a mobile app gets 
 ## The daily photo version (branch `daily-photo`)
 
 A variant of scribl on its own branch. Each day has one photo and everyone
-writes to it. Anyone can send in a photo (`#photos`); an admin gives photos
-their days there. The home page shows today's photo, then a feed that
+writes to it. Anyone can send in a photo from the "Submit a photo" dialog, and
+that is all they can do: they never see what they or others sent. Only an
+admin sees the submissions and gives them days (`#photos`). The home page shows today's photo, then a feed that
 switches between Following and Everyone (every public account).
 
 It needs its own Supabase project: migrations `0013_daily_photo.sql` and

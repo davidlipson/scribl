@@ -1,7 +1,8 @@
 -- THE DAILY PHOTO VERSION OF SCRIBL (side branch; needs its own database).
 --
 -- Each day has one photo, and everyone writes to it. Anyone can submit a
--- photo. An admin chooses which submission is used on which day. Posts by
+-- photo, and that is all they can do: they cannot see what they or anyone
+-- else sent. An admin sees the submissions and chooses which submission is used on which day. Posts by
 -- people with a public account can be read by everyone ("Everyone" feed);
 -- posts by private accounts are still for their approved followers only.
 
@@ -66,7 +67,7 @@ begin
   if (select count(*) from photo_submissions s
       where s.submitter_id = new.submitter_id and s.status = 'pending'
         and not exists (select 1 from daily_photos d where d.submission_id = s.id)) >= 5 then
-    raise exception 'You have five photos waiting already. Once one is chosen or withdrawn you can send another.' using errcode = 'P0001';
+    raise exception 'You have five photos waiting already. Once one is chosen you can send another.' using errcode = 'P0001';
   end if;
   return new;
 end
@@ -89,16 +90,18 @@ create policy "daily photos: admins change" on public.daily_photos for update to
 create policy "daily photos: admins remove" on public.daily_photos for delete to authenticated
   using (public.is_admin());
 
-create policy "submissions: read your own, the chosen ones, and all if admin" on public.photo_submissions for select to authenticated
-  using (submitter_id = auth.uid() or public.is_admin()
+-- Reading: admins see everything. Everyone else sees only photos whose day has
+-- begun (the daily_photos rule above hides days still to come).
+create policy "submissions: admins read all, everyone reads the chosen ones" on public.photo_submissions for select to authenticated
+  using (public.is_admin()
     or exists (select 1 from public.daily_photos d where d.submission_id = photo_submissions.id));
 create policy "submissions: send your own" on public.photo_submissions for insert to authenticated
   with check (submitter_id = auth.uid() and status = 'pending');
 create policy "submissions: admins decide" on public.photo_submissions for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
 -- A photo that has been given a day cannot be deleted (the day points at it).
-create policy "submissions: withdraw your own, or admin removes" on public.photo_submissions for delete to authenticated
-  using (submitter_id = auth.uid() or public.is_admin());
+create policy "submissions: admins remove" on public.photo_submissions for delete to authenticated
+  using (public.is_admin());
 
 -- ---- everyone can read posts by public accounts
 drop policy "posts: read your own and people you follow" on public.posts;

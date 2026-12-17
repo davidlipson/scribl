@@ -1,35 +1,57 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../data/index.js'
 import { preparePhoto, PHOTO_TYPES } from '../lib/photo.js'
 import { addDays, formatDay } from '../lib/util.js'
 
-// The Photos page (#photos). Everyone: send in a photo and see what became of
-// the ones you sent. Admins also get the days coming up and the photos
-// waiting, and decide which photo is used on which day.
-export function Photos({ user, today, onToast }) {
-  const [mine, setMine] = useState(null)
-  const [version, setVersion] = useState(0)
-  const reload = () => setVersion((v) => v + 1)
-  useEffect(() => { let live = true; api.listMyPhotos().then((l) => live && setMine(l)).catch(() => live && setMine([])); return () => { live = false } }, [version])
+// Sending in a photo is a small dialog, opened from "Submit a photo" (the
+// button under today's photo and the account menu). That is all anyone but an
+// admin can do with photos: send one. Nobody sees what was sent, by themselves
+// or by others, until an admin gives a photo a day.
+export const openSubmitPhoto = () => window.dispatchEvent(new Event('scribl:submit-photo'))
 
+export function SubmitPhotoDialog({ onToast }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    const on = () => setOpen(true)
+    window.addEventListener('scribl:submit-photo', on)
+    return () => window.removeEventListener('scribl:submit-photo', on)
+  }, [])
+  useEffect(() => {
+    if (!open) return
+    box.current?.focus()
+    const key = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpen(false) } }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [open])
+  if (!open) return null
+  return createPortal(
+    <div className="likers-layer" onClick={() => setOpen(false)}>
+      <div className="photo-dialog panel" role="dialog" aria-modal="true" aria-label="Submit a photo" tabIndex={-1} ref={box} onClick={(e) => e.stopPropagation()}>
+        <header className="likers-head">
+          <h2>Submit a photo</h2>
+          <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Close">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          </button>
+        </header>
+        <p className="photo-dialog-note">Each day everyone writes to one photo. Send in one of your own and it may be chosen for a day.</p>
+        <SubmitPhoto onSent={() => { setOpen(false); onToast('Photo sent. Thank you.') }} />
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+// The admin's page (#photos): the days coming up and the photos waiting.
+export function Photos({ user, today, onToast }) {
+  const [version, setVersion] = useState(0)
+  if (!user.isAdmin) return <div className="page narrow"><p className="empty">There is nothing here. <a href="#home">Back to today</a></p></div>
   return (
     <div className="page narrow photos">
       <h1 className="photos-title">Photos</h1>
-      <p className="photos-lede">Each day everyone writes to one photo. Send in one of your own and it may be chosen for a day.</p>
-      <SubmitPhoto onSent={() => { reload(); onToast('Photo sent') }} />
-
-      <h2 className="photos-head">Photos you sent</h2>
-      {mine && mine.length === 0 && <p className="empty">Nothing yet. Photos you send show up here, with what became of them.</p>}
-      <ul className="photo-list">
-        {(mine || []).map((p) => (
-          <PhotoRow key={p.id} photo={p} today={today}
-            note={p.state === 'waiting' ? 'Waiting to be chosen' : p.state === 'declined' ? 'Not chosen' : p.state === 'scheduled' ? 'Chosen for a day coming up' : `Used ${formatDay(p.day, today, 'long')}`}>
-            {(p.state === 'waiting' || p.state === 'declined') && <Act label="Withdraw" run={() => api.withdrawPhoto(p.id)} then={() => { reload(); onToast('Photo withdrawn') }} />}
-          </PhotoRow>
-        ))}
-      </ul>
-
-      {user.isAdmin && today && <Choosing today={today} version={version} onChanged={reload} onToast={onToast} />}
+      <p className="photos-lede">Choose which photo everyone writes to on each day. Only you can see this page.</p>
+      {today && <Choosing today={today} version={version} onChanged={() => setVersion((v) => v + 1)} onToast={onToast} />}
     </div>
   )
 }
@@ -58,7 +80,7 @@ function SubmitPhoto({ onSent }) {
     catch (err) { setError(err.message) } finally { setBusy(false) }
   }
   return (
-    <form className="photo-submit panel" onSubmit={send}>
+    <form className="photo-submit" onSubmit={send}>
       <input ref={picker} type="file" accept={PHOTO_TYPES} hidden onChange={choose} />
       <button type="button" className={`photo-drop${photo ? ' has-photo' : ''}`} onClick={() => picker.current?.click()} disabled={busy} aria-label={photo ? 'Choose a different photo' : 'Choose a photo'}>
         {photo ? <img src={photo.preview} alt="The photo you chose" width={photo.width} height={photo.height} /> : <span>{busy ? 'Preparing the photo' : 'Choose a photo'}</span>}
@@ -87,7 +109,7 @@ function PhotoRow({ photo, note, children }) {
       <img src={photo.url} alt="" width={photo.width} height={photo.height} loading="lazy" />
       <div className="photo-row-words">
         <strong>{note}</strong>
-        <small>{photo.credit ? `Photo by ${photo.credit}` : 'No credit line'}{photo.by && !photo.by.isMe && photo.by.displayName !== photo.credit ? `, sent by ${photo.by.displayName}` : ''}</small>
+        <small>{photo.credit ? `Photo by ${photo.credit}` : 'No credit line'}{photo.by && photo.by.displayName !== photo.credit ? `, sent by ${photo.by.displayName}` : ''}</small>
       </div>
       <div className="photo-row-acts">{children}</div>
     </li>
@@ -131,6 +153,7 @@ function Choosing({ today, version, onChanged, onToast }) {
           <li key={d.day} className={d.photo ? '' : 'is-empty'}>
             {d.photo ? <img src={d.photo.url} alt="" loading="lazy" /> : <span className="photo-days-none" aria-hidden="true" />}
             <strong>{formatDay(d.day, today)}</strong>
+            {d.photo && <small>{d.photo.credit ? `Photo by ${d.photo.credit}` : 'No credit line'}</small>}
             {d.photo
               ? <Act label="Take off" run={() => api.unschedulePhoto(d.day)} then={() => { onChanged(); onToast('Photo taken off that day') }} />
               : <small>No photo</small>}
@@ -146,7 +169,7 @@ function Choosing({ today, version, onChanged, onToast }) {
           return (
             <PhotoRow key={p.id} photo={p} note={`Sent ${formatDay(p.createdAt.slice(0, 10), today, 'long')}`}>
               <input type="date" className="photo-date" aria-label="Day to use it on" min={today} value={day} onChange={(e) => setPick((m) => ({ ...m, [p.id]: e.target.value }))} />
-              <Act primary label={`Use ${formatDay(day, today)}`} run={() => api.schedulePhoto(p.id, day)} then={() => { onChanged(); onToast('Photo given a day') }} />
+              <Act primary label={`Use ${formatDay(day, today)}`} run={() => api.schedulePhoto(p.id, day)} then={() => { setPick((m) => ({ ...m, [p.id]: undefined })); onChanged(); onToast('Photo given a day') }} />
               <Act label="Decline" run={() => api.declinePhoto(p.id)} then={onChanged} />
             </PhotoRow>
           )

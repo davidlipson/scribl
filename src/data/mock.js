@@ -311,17 +311,10 @@ export function createMockApi() {
 
     // ---- photos for the days
     async submitPhoto({ photo, credit }) {
-      if (submissions.filter((s) => s.submitterId === meId && s.status === 'pending' && !dayOfSubmission(s.id)).length >= 5) throw new Error('You have five photos waiting already. Once one is chosen or withdrawn you can send another.')
+      if (submissions.filter((s) => s.submitterId === meId && s.status === 'pending' && !dayOfSubmission(s.id)).length >= 5) throw new Error('You have five photos waiting already. Once one is chosen you can send another.')
       const s = { id: `s${++nextId}`, submitterId: meId, url: URL.createObjectURL(photo.blob), width: photo.width, height: photo.height, credit: (credit || '').trim().slice(0, 60), status: 'pending', createdAt: new Date().toISOString() }
       submissions.push(s)
-      return wait(shapeSubmission(s))
-    },
-    listMyPhotos: () => wait(submissions.filter((s) => s.submitterId === meId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(shapeSubmission)),
-    async withdrawPhoto(id) {
-      const s = submissions.find((x) => x.id === id && (x.submitterId === meId || byId[meId]?.isAdmin))
-      if (!s || dayOfSubmission(id)) throw new Error('A photo that has been given a day cannot be removed.')
-      drop(submissions, (x) => x.id === id)
-      return wait()
+      return wait() // nothing comes back: only an admin sees what was sent
     },
     // Admin: the photos waiting to be chosen (oldest first), and the days from `from` on.
     async listPhotoPool() { adminOnly(); return wait(submissions.filter((s) => s.status === 'pending' && !dayOfSubmission(s.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(shapeSubmission)) },
