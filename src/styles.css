@@ -403,7 +403,7 @@ button.people-row:hover em, button.people-row:focus-visible em { opacity: 1; }
 .grid-loading { min-height: 320px; }
 .masonry { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 28px; align-items: start; }
 .masonry-col { min-width: 0; display: grid; gap: 28px; }
-/* A day's photo: a square two columns wide at the top left, with the first columns continuing under it. */
+/* A day's photo: a square the size of a card column, at the top left, with that column continuing under it. */
 .masonry.has-hero + .masonry.has-hero, .masonry + .masonry { margin-top: 44px; }
 .masonry-lead { grid-column: span var(--span, 2); display: grid; grid-template-columns: repeat(var(--span, 2), minmax(0, 1fr)); gap: 28px; align-items: start; min-width: 0; }
 .masonry-lead > .day-tile { grid-column: 1 / -1; }
@@ -671,15 +671,18 @@ img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .editor-wrap .mention-pop { bottom: 56px; }
 
 /* ================= the daily photo (this branch) ================= */
-/* The day's photo in the grid: a square, the photo filling it, words and buttons on a glass strip along the bottom. */
-.day-tile { position: relative; aspect-ratio: 1; border-radius: 26px; overflow: hidden; isolation: isolate; display: flex; align-items: flex-end; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-1); }
+/* The day's photo in the grid: a square the width of a card, the photo filling it, words and buttons on a glass strip along the bottom. */
+.day-tile { position: relative; aspect-ratio: 1; border-radius: 22px; overflow: hidden; isolation: isolate; display: flex; align-items: flex-end; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-1); }
 .day-tile-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
-.day-tile-words { flex: 1; min-width: 0; margin: clamp(10px, 1.6vw, 16px); padding: clamp(14px, 2vw, 22px); border-radius: 20px; display: grid; gap: 4px;
+.day-tile-words { flex: 1; min-width: 0; margin: 10px; padding: 14px 16px; border-radius: 18px; display: grid; gap: 2px;
   background: color-mix(in srgb, var(--page) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 0 0 1px var(--glass-edge); }
-.day-tile-date { color: var(--muted); font-size: 0.875rem; }
-.day-tile-title { font-size: clamp(1.5rem, 2.6vw, 2.125rem); line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; }
-.day-tile-credit, .day-tile-note { color: var(--muted); font-size: 0.875rem; }
-.day-tile-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.day-tile-date { color: var(--muted); font-size: 0.8125rem; }
+.day-tile-title { font-size: 1.25rem; line-height: 1.2; font-weight: 500; letter-spacing: -0.02em; }
+.day-tile-credit, .day-tile-note { color: var(--muted); font-size: 0.8125rem; }
+.day-tile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.day-tile-actions { gap: 6px; }
+.day-tile-actions .btn { padding: 6px 12px; font-size: 0.875rem; min-width: 0; }
+.day-tile.is-today .day-tile-words { padding: 12px 14px; }
 /* Earlier days: just a small label in the corner. */
 .day-tile:not(.is-today) .day-tile-words { flex: none; padding: 10px 16px; }
 .day-tile:not(.is-today) .day-tile-date { color: var(--ink); font-weight: 500; font-size: 0.9375rem; }

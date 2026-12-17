@@ -290,9 +290,8 @@ function PostGrid({ scope, username, author, day, month, query, today, version, 
 
 // Pinterest-style columns: each card goes into whichever column is shortest
 // so far, which keeps reading order roughly left to right, newest first.
-// `hero` is an optional square that sits at the top left, two columns wide
-// (one on a phone); the columns under it start below it and the others
-// start level with its top.
+// `hero` is an optional square the size of one card column, at the top left;
+// the first column carries on under it.
 const GAP = 28
 function Masonry({ items, render, hero }) {
   const ref = useRef(null)
@@ -306,7 +305,7 @@ function Masonry({ items, render, hero }) {
     return () => ro.disconnect()
   }, [])
   const columns = useMemo(() => {
-    const span = hero ? Math.min(2, cols) : 0
+    const span = hero ? 1 : 0
     const colWidth = (width - (cols - 1) * GAP) / cols
     const heroHeight = span * colWidth + (span - 1) * GAP + GAP
     const out = Array.from({ length: cols }, (_, i) => ({ height: i < span ? heroHeight : 0, items: [] }))
@@ -319,7 +318,7 @@ function Masonry({ items, render, hero }) {
   }, [items, cols, width, !!hero])
   const column = (col, i) => <div className="masonry-col" key={i}>{col.items.map(render)}</div>
   if (!hero) return <div className="masonry" ref={ref} style={{ '--cols': cols }}>{columns.map(column)}</div>
-  const span = Math.min(2, cols)
+  const span = 1
   return (
     <div className="masonry has-hero" ref={ref} style={{ '--cols': cols, '--span': span }}>
       <div className="masonry-lead">
