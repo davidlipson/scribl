@@ -689,17 +689,57 @@ img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .day-tile.is-empty { aspect-ratio: auto; min-height: 260px; }
 .day-tile.is-empty .day-tile-words { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-/* Following | Everyone, beside the search in the top bar */
-.feed-switch { flex: none; display: inline-flex; gap: 2px; height: 38px; padding: 3px; border-radius: 999px; background: var(--quiet); box-shadow: 0 0 0 1px var(--quiet-edge); }
-.feed-switch button { border: 0; background: none; padding: 0 14px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 0.9375rem; transition: background 0.2s, color 0.2s; }
-.feed-switch button.is-on { background: var(--solid); color: var(--on-solid); }
-/* On a phone the open search box needs the room. */
-@media (max-width: 640px) {
-  .filter-bar:has(.search-wrap.is-open) .feed-switch { display: none; }
-  .feed-switch button:not(.is-on) { display: none; }
-  .feed-switch button.is-on { background: none; color: var(--ink); padding: 0 12px; font-size: 0.875rem; }
-  .feed-switch button.is-on::after { content: '⇄'; margin-left: 6px; color: var(--muted); }
+/* ---- the home page: the day's photo fills the window ---- */
+.photo-bg { position: fixed; inset: 0; z-index: -1; background: #16171a; }
+.photo-bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* A light tint, heavier at the top and bottom, so white words stay readable on a pale photo. */
+.photo-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(22,23,26,0.46) 0%, rgba(22,23,26,0.2) 34%, rgba(22,23,26,0.2) 66%, rgba(22,23,26,0.46) 100%); }
+.on-photo .topbar { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.on-photo .wordmark { color: #fff; }
+/* Search sits at the right, beside the bell and your picture. */
+.on-photo .topbar-slot { justify-content: flex-end; margin-left: 0; }
+.on-photo .filter-bar.in-topbar { justify-content: flex-end; }
+.on-photo .topbar nav { margin-left: 0; }
+.on-photo .fab { display: none; } /* "Write to it" is the way in here */
+.on-photo .page.home { max-width: none; padding-top: 0; padding-bottom: 0; }
+.photo-home { position: relative; z-index: 1; min-height: calc(100vh - 66px); min-height: calc(100dvh - 66px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px) minmax(0, 1fr); grid-template-rows: 1fr; gap: 24px; color: #fff; padding-bottom: clamp(20px, 4vh, 40px); }
+.photo-title { grid-column: 1; align-self: start; padding-top: clamp(8px, 4vh, 40px); display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.photo-day, .photo-credit { font-size: 0.9375rem; }
+.photo-title h2 { font-size: clamp(1.875rem, 3.4vw, 2.75rem); line-height: 1.05; font-weight: 500; letter-spacing: -0.03em; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.btn.on-photo-solid { background: #fff; color: #16171a; }
+.btn.on-photo-quiet { background: rgba(22,23,26,0.4); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.photo-posts { grid-column: 2; align-self: center; display: grid; gap: 12px; min-width: 0; }
+.photo-posts-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; min-height: 28px; }
+.feed-switch { display: inline-flex; gap: 18px; }
+.feed-switch button { border: 0; background: none; padding: 0 0 4px; color: #fff; font-size: 0.875rem; border-bottom: 2px solid transparent; opacity: 0.86; }
+.feed-switch button.is-on { font-weight: 600; border-bottom-color: #fff; opacity: 1; }
+/* The two arrow keys: they are buttons, and they say that the keyboard works too. */
+.photo-keys { display: inline-flex; gap: 6px; }
+.key { min-width: 28px; height: 26px; padding: 0 6px; border-radius: 7px; background: rgba(22,23,26,0.45); color: #fff; border: 1px solid rgba(255,255,255,0.5); border-bottom-width: 3px; font-size: 0.8125rem; line-height: 1; display: inline-grid; place-items: center; transition: transform 0.1s, border-bottom-width 0.1s; }
+.key:active:not(:disabled) { transform: translateY(2px); border-bottom-width: 1px; }
+.key:disabled { opacity: 0.4; }
+.photo-post .card { padding: 30px 32px 22px; box-shadow: 0 30px 60px -30px rgba(0,0,0,0.6); }
+.photo-post .card-excerpt { font-size: 1.125rem; line-height: 1.6; }
+.photo-stack { position: relative; padding-bottom: 28px; }
+.photo-post { position: relative; transform-origin: 50% 100%; }
+/* The cards behind are the same size as the one on top, whatever their own length, and cannot be clicked. */
+.photo-post.is-under { position: absolute; inset: 0 0 28px 0; pointer-events: none; }
+.photo-post.is-under .card-slot, .photo-post.is-under .card { height: 100%; overflow: hidden; }
+.photo-empty { margin: 0; padding: 28px 30px; border-radius: 22px; background: rgba(22,23,26,0.45); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.3); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.photo-empty.is-loading { min-height: 180px; }
+.photo-daynav { grid-column: 3; align-self: end; justify-self: end; display: flex; flex-wrap: nowrap; gap: 8px; }
+.photo-daynav .btn { white-space: nowrap; flex: none; }
+.photo-daynav .btn { padding: 8px 16px; font-size: 0.9375rem; }
+/* Narrower windows and phones: title, then the post, then the days, in one column. */
+@media (max-width: 1100px) {
+  .photo-home { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; justify-items: center; }
+  .photo-title, .photo-posts, .photo-daynav { grid-column: 1; }
+  .photo-title { justify-self: start; padding-top: 8px; }
+  .photo-posts { width: min(100%, 560px); align-self: center; }
+  .photo-daynav { justify-self: end; }
 }
+@media (pointer: coarse) { .key { border-bottom-width: 1px; border-radius: 50%; min-width: 34px; height: 34px; } }
 
 /* The photo above the writing box, and its credit there and in an open post. */
 .dock-photo { margin: 0; flex: none; display: grid; justify-items: start; gap: 6px; }
@@ -742,3 +782,12 @@ img.avatar { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .photo-dialog-note { color: var(--muted); font-size: 0.9375rem; }
 .photo-dialog .photo-submit { grid-template-columns: 1fr; gap: 12px; padding: 0; }
 .photo-dialog .photo-drop { aspect-ratio: 16 / 10; }
+.on-photo .topbar nav > button:not(.topbar-me), .on-photo .topbar nav .icon-btn { color: #fff; }
+/* Solid, so the cards underneath do not show through; those keep their words hidden until they reach the top. */
+.photo-post .card:not(.is-mine) { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* A long opening is cut short here; opening the post shows all of it. */
+.photo-post .card-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; overflow: hidden; }
+.photo-post .card > * { transition: opacity 0.25s; }
+.photo-post.is-under .card > * { opacity: 0; }
+.feed-switch button:focus-visible, .key:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 640px) { .photo-post .card { padding: 24px 24px 18px; } .photo-post .card-excerpt { font-size: 1.0625rem; -webkit-line-clamp: 8; } .photo-home { gap: 16px; } }

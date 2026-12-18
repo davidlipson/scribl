@@ -28,14 +28,13 @@ export function DayTile({ day, today, photo, isToday, hasPosted }) {
 const KEY = 'scribl-feed'
 export const savedFeed = () => (store.get(KEY) === 'everyone' ? 'everyone' : 'following')
 
-// Following | Everyone. It sits in the top bar, joined to the search. On a
-// phone there is only room for the one in use: tapping it switches to the other.
+// Following | Everyone: two quiet words above the post, the one in use underlined.
 export function FeedSwitch({ value, onChange }) {
   const choose = (v) => { store.set(KEY, v); onChange(v) }
   return (
     <div className="feed-switch" role="tablist" aria-label="Whose posts to show">
       {[['following', 'Following'], ['everyone', 'Everyone']].map(([v, label]) => (
-        <button key={v} role="tab" aria-selected={value === v} className={value === v ? 'is-on' : ''} onClick={() => choose(value === v ? (v === 'following' ? 'everyone' : 'following') : v)}>{label}</button>
+        <button key={v} role="tab" aria-selected={value === v} className={value === v ? 'is-on' : ''} onClick={() => choose(v)}>{label}</button>
       ))}
     </div>
   )

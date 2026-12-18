@@ -105,6 +105,14 @@ export function createMockApi() {
       isAdmin: isMe && !!u.isAdmin,
     }
   }
+  // So the demo has a full day to leaf through: everyone who has not written
+  // today has their latest post moved to today.
+  { let k = 0
+    for (const u of users) {
+      if (u.id === noorId || posts.some((p) => p.authorId === u.id && p.day === dayIn(byId[noorId].timezone))) continue
+      const latest = posts.filter((p) => p.authorId === u.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      if (latest) { latest.offset = 0; latest.time = `0${8 - (k % 3)}:${10 + 7 * (k++ % 6)}`; latest.day = dayIn(byId[noorId].timezone); latest.createdAt = `${latest.day}T${latest.time}:00` }
+    } }
   // ---- the daily photo
   // Sample pictures: every past day has one, the next two days are lined up,
   // and three are waiting to be chosen. In the demo Noor is the admin.
@@ -310,6 +318,7 @@ export function createMockApi() {
     },
 
     // ---- photos for the days
+    dayPhoto: (day) => wait(dailyPhoto(day)), // the photo of one day, or null
     async submitPhoto({ photo, credit }) {
       if (submissions.filter((s) => s.submitterId === meId && s.status === 'pending' && !dayOfSubmission(s.id)).length >= 5) throw new Error('You have five photos waiting already. Once one is chosen you can send another.')
       const s = { id: `s${++nextId}`, submitterId: meId, url: URL.createObjectURL(photo.blob), width: photo.width, height: photo.height, credit: (credit || '').trim().slice(0, 60), status: 'pending', createdAt: new Date().toISOString() }

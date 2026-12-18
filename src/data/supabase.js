@@ -236,6 +236,12 @@ export function createSupabaseApi(url, key) {
     },
 
     // ---- photos for the days
+    // The photo of one day, or null. (Days still to come are hidden by the database.)
+    async dayPhoto(day) {
+      const row = check(await sb.from('daily_photos').select('day, photo_submissions(photo_path, photo_w, photo_h, credit)').eq('day', day).maybeSingle())
+      const p = one(row?.photo_submissions)
+      return p ? { url: promptUrl(p.photo_path), width: p.photo_w, height: p.photo_h, credit: p.credit || '' } : null
+    },
     async submitPhoto({ photo, credit }) {
       const path = await upload('prompt-photos', photo)
       try {

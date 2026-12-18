@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, createElement } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { api } from '../data/index.js'
@@ -6,7 +6,7 @@ import { excerpt, formatDay, formatMonth } from '../lib/util.js'
 import { Avatar, CommentIcon, FollowButton, HeartButton, LockIcon } from './ui.jsx'
 import { Calendar, MonthPicker } from './Calendar.jsx'
 import { PostModal } from './PostModal.jsx'
-import { DayTile, FeedSwitch } from './Today.jsx'
+import { DayTile } from './Today.jsx'
 
 const PAGE_SIZE = 9
 
@@ -28,7 +28,8 @@ const TOPBAR_HEIGHT = 66
 // On the home page `onFeed` adds the Following | Everyone choice beside the
 // search, and `todayInfo` (today's photo and whether you have written) makes
 // the posts lay out day by day around each day's photo.
-export function Browse({ scope, username, today, version, emptyHint, emptyDayHint, onPostDeleted, onFeed, todayInfo }) {
+// `view` replaces the grid of cards with another way of showing the same posts (the home page's photo view).
+export function Browse({ scope, username, today, version, emptyHint, emptyDayHint, onPostDeleted, onFeed, todayInfo, view }) {
   // The main feed filters by day ('YYYY-MM-DD'); a profile filters by month ('YYYY-MM').
   const onProfile = scope === 'user'
   const [day, setDay] = useState(null)
@@ -151,7 +152,6 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
           </ul>
         )}
       </div>
-      {onFeed && <FeedSwitch value={scope} onChange={onFeed} />}
       {!open && person && <button className="chip is-on" onClick={() => setPerson(null)} aria-label={`Stop showing only ${person.displayName}`}>{person.isMe ? 'You' : person.displayName} <span aria-hidden="true">✕</span></button>}
       {!open && day && <button className="chip is-on" onClick={() => setDay(null)} aria-label={`Clear date ${dayLabel}`}>{dayLabel} <span aria-hidden="true">✕</span></button>}
       {!open && query && <button className="chip is-on" onClick={() => setText('')} aria-label={`Clear search ${query}`}>“{query}” <span aria-hidden="true">✕</span></button>}
@@ -161,9 +161,11 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
   return (
     <div className="browse">
       {inTopbar ? createPortal(bar, slot) : bar}
-      <PostGrid key={`${scope}|${username}|${day}|${query}|${person?.id}`} scope={scope} username={username} author={person?.username}
-        day={onProfile ? null : day} month={onProfile ? day : null} query={query} today={today} version={version + followed}
-        emptyHint={emptyHint} emptyDayHint={emptyDayHint} onPostDeleted={onPostDeleted} todayInfo={todayInfo} />
+      {view
+        ? createElement(view, { scope, author: person?.username, day, setDay, query, today, version: version + followed, onPostDeleted, todayInfo, onFeed })
+        : <PostGrid key={`${scope}|${username}|${day}|${query}|${person?.id}`} scope={scope} username={username} author={person?.username}
+            day={onProfile ? null : day} month={onProfile ? day : null} query={query} today={today} version={version + followed}
+            emptyHint={emptyHint} emptyDayHint={emptyDayHint} onPostDeleted={onPostDeleted} todayInfo={todayInfo} />}
     </div>
   )
 }
@@ -352,7 +354,7 @@ function trackShine(e) {
 
 // Your own posts are always signed "You". `mine` also marks them out in the
 // main feed with a darker card (not on a profile, where every card is yours).
-function PostCard({ post, today, mine, onOpen, onComment, onHeart }) {
+export function PostCard({ post, today, mine, onOpen, onComment, onHeart }) {
   // The slot gives each card its own 3D vanishing point, so the tilt looks
   // the same wherever the card sits on the page.
   return (
