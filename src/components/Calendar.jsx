@@ -6,7 +6,7 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
 // Month calendar. Days with posts carry a dot; future days are disabled.
 // On a touch screen, swiping sideways moves a month back or on.
-export function Calendar({ scope, username, today, day, onPick, version }) {
+export function Calendar({ scope, username, today, day, onPick, version, single }) {
   const [view, setView] = useState(() => { const [y, m] = (day || today).split('-').map(Number); return { y, m: m - 1 } })
   const [marked, setMarked] = useState(new Set())
   const cells = monthGrid(view.y, view.m)
@@ -44,11 +44,14 @@ export function Calendar({ scope, username, today, day, onPick, version }) {
             disabled={d > today}
             aria-pressed={d === day}
             aria-label={`${formatDay(d, null, 'long')}${marked.has(d) ? ', has posts' : ''}`}
-            onClick={() => onPick(d === day ? null : d)}
+            onClick={() => onPick(d === day && !single ? null : d)}
           >{Number(d.slice(8))}</button>
         ) : <span key={`blank${i}`} />)}
       </div>
-      <button className="link calendar-clear" onClick={() => onPick(null)} disabled={!day}>Show all days</button>
+      {/* `single`: one day is always chosen, so the way out is back to today, not "all days". */}
+      {single
+        ? <button className="link calendar-clear" onClick={() => onPick(today)} disabled={day === today}>Back to today</button>
+        : <button className="link calendar-clear" onClick={() => onPick(null)} disabled={!day}>Show all days</button>}
     </div>
   )
 }

@@ -75,7 +75,9 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
 
   const toggle = () => { setOpen((o) => !o); setCalendar(false) }
   const pick = (p) => { setPerson(p); setText(''); setQuery(''); setPeople([]) }
-  const dayLabel = day ? (onProfile ? formatMonth(day) : formatDay(day, today, 'long')) : null
+  // On the photo home page you are always looking at one day: today unless another is picked.
+  const oneDay = !!view
+  const dayLabel = day ? (onProfile ? formatMonth(day) : formatDay(day, today, 'long')) : oneDay ? 'Today' : null
   const slot = document.getElementById('topbar-slot')
   // The search control always lives in the top bar, on the home feed and on profiles.
   const inTopbar = !!slot
@@ -120,8 +122,8 @@ export function Browse({ scope, username, today, version, emptyHint, emptyDayHin
             {onProfile
               ? <MonthPicker scope={scope} username={username} today={today} month={day} version={version}
                   onPick={(m) => { setDay(m); setCalendar(false) }} />
-              : <Calendar scope={scope} username={username} today={today} day={day} version={version}
-                  onPick={(d) => { setDay(d); setCalendar(false) }} />}
+              : <Calendar scope={scope} username={username} today={today} day={oneDay ? day || today : day} version={version}
+                  onPick={(d) => { setDay(oneDay && d === today ? null : d); setCalendar(false) }} single={oneDay} />}
           </div>
         )}
         {showPeople && (

@@ -25,9 +25,9 @@ const STACK = {
 // way in to writing sit at the top left, and the day's posts are shown one
 // at a time in the middle: the left and right arrow keys (or the two key
 // buttons, or a swipe on a phone) move between them. Above the post, on the
-// left, is the choice of whose posts to show. The button at the bottom right
-// goes back a day. While you are searching, the posts are every match from
-// any day, and the photo follows the post you are on.
+// left, is the choice of whose posts to show. You are always looking at a
+// single day: today, unless another is picked from the calendar in the search
+// bar. A search or a person filter narrows that day's posts.
 export function PhotoFeed({ scope, author, day, query, today, version, onPostDeleted, todayInfo, onFeed }) {
   const searching = !!(query || author)
   const viewDay = day || todayInfo.day
@@ -49,7 +49,7 @@ export function PhotoFeed({ scope, author, day, query, today, version, onPostDel
     const mine = request.current
     busy.current = true
     try {
-      const r = await api.listPosts({ scope, author, query, day: searching ? null : viewDay, page, pageSize: PAGE })
+      const r = await api.listPosts({ scope, author, query, day: viewDay, page, pageSize: PAGE })
       if (mine !== request.current) return
       pages.current = page
       setTotal(r.total)
@@ -60,16 +60,16 @@ export function PhotoFeed({ scope, author, day, query, today, version, onPostDel
     } finally {
       if (mine === request.current) busy.current = false
     }
-  }, [scope, author, query, searching, viewDay])
+  }, [scope, author, query, viewDay])
 
   useEffect(() => { request.current++; setPosts(null); setAt(0); load(1) }, [load, version])
   useEffect(() => {
-    if (searching || viewDay === todayInfo.day) { setDayPhoto(undefined); return }
+    if (viewDay === todayInfo.day) { setDayPhoto(undefined); return }
     let live = true
     setDayPhoto(undefined)
     api.dayPhoto(viewDay).then((p) => live && setDayPhoto(p)).catch(() => live && setDayPhoto(null))
     return () => { live = false }
-  }, [searching, viewDay, todayInfo.day])
+  }, [viewDay, todayInfo.day])
 
   const post = posts?.[Math.min(at, (posts?.length || 1) - 1)]
   const step = useCallback((d) => {
@@ -102,9 +102,9 @@ export function PhotoFeed({ scope, author, day, query, today, version, onPostDel
   }
 
   // Which day and photo are on screen.
-  const shownDay = searching ? post?.day || viewDay : viewDay
+  const shownDay = viewDay
   const isToday = shownDay === todayInfo.day
-  const photo = searching ? post?.photo || null : isToday ? todayInfo.photo : posts?.[0]?.photo || dayPhoto || null
+  const photo = isToday ? todayInfo.photo : posts?.[0]?.photo || dayPhoto || null
   const label = formatDay(shownDay, today)
   const title = label === 'Today' || label === 'Yesterday' ? `${label}’s photo` : longDate(shownDay)
   const openIndex = posts ? posts.findIndex((p) => p.id === openId) : -1
@@ -124,7 +124,7 @@ export function PhotoFeed({ scope, author, day, query, today, version, onPostDel
         <h2>{photo || !isToday ? title : 'No photo has been chosen for today yet'}</h2>
         {photo?.credit && <p className="photo-credit">Photo by {photo.credit}</p>}
         {!photo && !isToday && dayPhoto === null && <p className="photo-credit">There was no photo that day.</p>}
-        {isToday && !searching && (
+        {isToday && (
           <div className="photo-actions">
             <button className="btn on-photo-solid" onClick={() => window.dispatchEvent(new Event('scribl:write'))}>{todayInfo.hasPosted ? 'You wrote today' : photo ? 'Write to it' : 'Write today’s post'}</button>
             <button className="btn on-photo-quiet" onClick={openSubmitPhoto}>Submit a photo</button>
@@ -144,7 +144,7 @@ export function PhotoFeed({ scope, author, day, query, today, version, onPostDel
           : !posts ? <div className="photo-empty is-loading" aria-busy="true" />
           : !post ? (
             <p className="photo-empty">
-              {searching ? 'No posts match that search.'
+              {searching ? `No posts ${isToday ? 'today' : 'that day'} match that search.`
                 : scope === 'everyone' ? (isToday ? 'Nobody has written to this photo yet. You could be the first.' : 'Nobody wrote that day.')
                 : isToday ? 'Nobody you follow has written to this photo yet. Everyone may have more.' : 'Nobody you follow wrote that day. Everyone may have more.'}
             </p>
