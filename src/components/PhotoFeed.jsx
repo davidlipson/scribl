@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { api } from '../data/index.js'
-import { addDays, formatDay, longDate, swipeHandlers } from '../lib/util.js'
+import { formatDay, longDate, swipeHandlers } from '../lib/util.js'
 import { PostCard } from './Feed.jsx'
 import { PostModal } from './PostModal.jsx'
 import { openSubmitPhoto } from './Photos.jsx'
@@ -28,7 +28,7 @@ const STACK = {
 // left, is the choice of whose posts to show. The button at the bottom right
 // goes back a day. While you are searching, the posts are every match from
 // any day, and the photo follows the post you are on.
-export function PhotoFeed({ scope, author, day, setDay, query, today, version, onPostDeleted, todayInfo, onFeed }) {
+export function PhotoFeed({ scope, author, day, query, today, version, onPostDeleted, todayInfo, onFeed }) {
   const searching = !!(query || author)
   const viewDay = day || todayInfo.day
   const [posts, setPosts] = useState(null)
@@ -109,8 +109,6 @@ export function PhotoFeed({ scope, author, day, setDay, query, today, version, o
   const title = label === 'Today' || label === 'Yesterday' ? `${label}’s photo` : longDate(shownDay)
   const openIndex = posts ? posts.findIndex((p) => p.id === openId) : -1
   const open = openIndex >= 0 ? posts[openIndex] : null
-  const prevDay = addDays(viewDay, -1)
-  const nextDay = viewDay < todayInfo.day ? addDays(viewDay, 1) : null
 
   return (
     <div className="photo-home">
@@ -169,13 +167,6 @@ export function PhotoFeed({ scope, author, day, setDay, query, today, version, o
             </div>
           )}
       </section>
-
-      {!searching && (
-        <nav className="photo-daynav" aria-label="Other days">
-          <button className="btn on-photo-quiet" onClick={() => setDay(prevDay)}><span aria-hidden="true">‹</span> {formatDay(prevDay, today)}</button>
-          {nextDay && <button className="btn on-photo-quiet" onClick={() => setDay(nextDay === todayInfo.day ? null : nextDay)}>{formatDay(nextDay, today)} <span aria-hidden="true">›</span></button>}
-        </nav>
-      )}
 
       <AnimatePresence onExitComplete={() => {
         if (deleted.current) { const id = deleted.current; deleted.current = null; setPosts((l) => l.filter((p) => p.id !== id)); setTotal((n) => n - 1); setAt((i) => Math.max(0, i - 1)); onPostDeleted?.() }
